@@ -3002,6 +3002,66 @@ async function unwrapKey(email, pw) {
   try { return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64d(u.i) }, kek, b64d(u.k))); }
   catch (e) { throw new Error('auth'); }
 }
+/* ---------- роли и обратная связь ---------- */
+const ROLE_T = { read: 'Чтение', comment: 'Комментирование', admin: 'Администратор' };
+let USER = { email: '', role: 'read' };
+async function setUser(email) {
+  const id = await emailId(email), u = (PAYLOAD.users || []).find(x => x.id === id);
+  USER = { email: normEmail(email), role: (u && u.r) || PAYLOAD.defRole || 'comment' };
+  const rb = $('#reportBtn');
+  if (rb) { rb.hidden = USER.role === 'read'; if (!rb.dataset.bound) { rb.dataset.bound = '1'; rb.addEventListener('click', openReport); } }
+}
+function reportContext() {
+  const tab = (TABS.find(t => t.id === S.tab) || {}).t || S.tab;
+  const fld = S.field === 'all' ? 'Все месторождения' : FS(S.field);
+  const SL = { geoView: 'Вид', wellsF: 'Фонд скважин', enMonth: 'Месяц', prodYear: 'Год', pfProdYear: 'Год', prodKey: 'Показатель', mk: 'Продукт', liftY: 'Год', yPlant: 'Объект', xPart: 'Часть', tech: 'Схема', xSeason: 'Сезон', relRange: 'Период', ecoRange: 'Период', prodAnnAll: 'Период', eView: 'Вид' };
+  const SV = { res: 'Запасы', dev: 'Разработка и фонд скважин', all: 'Все' };
+  const fv = v => /^\d{4}-\d{2}$/.test(v) ? `${MN[+v.slice(5) - 1]} ${v.slice(0, 4)}` : (SV[v] || v);
+  const subs = Object.entries(S.sub || {}).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${SL[k] || k}: ${fv(String(v))}`).join('; ');
+  return { tab, fld, subs, url: location.href.startsWith('http') ? location.href : '' };
+}
+function openReport() {
+  if ($('#repModal')) return;
+  const to = PAYLOAD.report || [], c = reportContext();
+  const m = document.createElement('div');
+  m.id = 'repModal'; m.className = 'exp-modal'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'repTitle');
+  m.innerHTML = `<div class="exp-card rep-card">
+    <div class="exp-head"><h2 id="repTitle">Сообщить о проблеме</h2><button type="button" class="exp-x" aria-label="Закрыть">×</button></div>
+    <p class="exp-sub">Комментарий получат только ответственные за модель${to.length ? ` (${esc(to.join(', '))})` : ''}. Другие пользователи его не увидят.</p>
+    <div class="rep-ctx"><span>Раздел</span><b>${esc(c.tab)}</b><span>Месторождение</span><b>${esc(c.fld)}</b>${c.subs ? `<span>Настройки вида</span><b>${esc(c.subs)}</b>` : ''}<span>Данные на</span><b>${esc(asofText())}</b></div>
+    <label class="rep-l" for="repType">Тип</label>
+    <select id="repType" class="rep-in"><option>Данные отображаются некорректно</option><option>Ошибка или расхождение в цифрах</option><option>Не работает функция / вёрстка</option><option>Предложение по улучшению</option><option>Другое</option></select>
+    <label class="rep-l" for="repText">Описание</label>
+    <textarea id="repText" class="rep-in" rows="5" placeholder="Что не так и где именно: карточка, график, таблица, строка. Если знаете верное значение — укажите его и источник."></textarea>
+    <div class="exp-btns"><button type="button" class="exp-btn" data-act="mail">Открыть письмо в Outlook</button><button type="button" class="exp-btn alt" data-act="copy">Скопировать текст</button></div>
+    <p class="exp-note">Письмо откроется в вашей почтовой программе с заполненными получателями и текстом — проверьте и нажмите «Отправить». Если почта не открылась, скопируйте текст и отправьте его вручную${to.length ? ` на ${esc(to.join(', '))}` : ''}.</p>
+    <p class="exp-status" id="repStatus" role="status"></p></div>`;
+  document.body.appendChild(m);
+  const close = () => m.remove(), st = $('#repStatus');
+  const build = () => {
+    const txt = $('#repText').value.trim();
+    if (!txt) { st.textContent = 'Опишите проблему.'; $('#repText').focus(); return null; }
+    const subj = `[КНП] ${$('#repType').value}: ${c.tab} · ${c.fld}`;
+    const body = [`Тип: ${$('#repType').value}`, `Раздел: ${c.tab}`, `Месторождение: ${c.fld}`, c.subs ? `Настройки вида: ${c.subs}` : '', `Данные на: ${asofText()}`, c.url ? `Ссылка: ${c.url}` : '', '', 'Описание:', txt, '', `Отправитель: ${USER.email}`, `Дата: ${new Date().toLocaleString('ru-RU')}`].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n');
+    return { subj, body };
+  };
+  m.addEventListener('click', async e => {
+    if (e.target === m || e.target.closest('.exp-x')) return close();
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const r = build(); if (!r) return;
+    if (b.dataset.act === 'mail') {
+      if (!to.length) { st.textContent = 'Получатели не настроены — скопируйте текст и отправьте администратору.'; return; }
+      location.href = `mailto:${to.map(encodeURIComponent).join(',')}?subject=${encodeURIComponent(r.subj)}&body=${encodeURIComponent(r.body)}`;
+      st.textContent = 'Открываем почту…';
+    } else {
+      const t = `${r.subj}\n\n${r.body}`;
+      try { await navigator.clipboard.writeText(t); st.textContent = 'Текст скопирован.'; }
+      catch (er) { const ta = $('#repText'); ta.value = t; ta.select(); st.textContent = 'Выделите текст в поле и скопируйте (Ctrl+C).'; }
+    }
+  });
+  document.addEventListener('keydown', function esc2(e) { if (e.key === 'Escape') { close(); document.removeEventListener('keydown', esc2); } });
+  $('#repText').focus();
+}
 function startApp() {
   const eb = $('#exportBtn'); if (eb && !eb.dataset.bound) { eb.dataset.bound = '1'; eb.addEventListener('click', openExport); }
   ksMount();
@@ -3026,8 +3086,9 @@ function startApp() {
     startApp(); return;
   }
   const who = $('#whoami');
-  const open = email => {
-    if (who && email) who.textContent = email;
+  const open = async email => {
+    try { await setUser(email); } catch (e) { }
+    if (who && email) { who.textContent = email; who.title = `Роль: ${ROLE_T[USER.role] || USER.role}`; }
     g.classList.add('open'); document.body.classList.remove('locked');
     startApp();
     setTimeout(() => g.remove(), 600);
