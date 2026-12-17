@@ -7,13 +7,9 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%23003a7a%27/%3E%3Cpath d=%27M32 12c7 10 12 17 12 24a12 12 0 0 1-24 0c0-7 5-14 12-24z%27 fill=%27%2300a0e3%27/%3E%3C/svg%3E">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#003a7a">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap">
-
-
-
-
+<link rel="preload" href="fonts/inter-cyrillic-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/montserrat-cyrillic-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fonts.css">
 
 <meta name="robots" content="noindex, nofollow">
 <link rel="stylesheet" href="style.css">
@@ -23,19 +19,21 @@
   <div class="gate-card">
     <div class="gate-logo"><img src="logo.webp" alt="КазМұнайГаз" width="250" height="64"></div>
     <h1 id="gateTitle">Крупные нефтегазовые проекты</h1>
-    <p class="gate-sub">Аналитический дашборд. Доступ по паролю.</p>
-    <form id="gateForm" autocomplete="off" novalidate>
-      <label class="l" for="gatePw">Пароль</label>
-      <div class="gate-field"><input id="gatePw" type="password" autocomplete="current-password" spellcheck="false"><button type="button" id="gateEye">Показать</button></div>
+    <p class="gate-sub">Аналитический дашборд. Вход по персональной учётной записи.</p>
+    <form id="gateForm" novalidate>
+      <label class="l" for="gateEmail">Корпоративный e-mail</label>
+      <div class="gate-field"><input id="gateEmail" type="email" name="username" autocomplete="username" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="name@kmg.kz"></div>
+      <label class="l gate-l2" for="gatePw">Пароль</label>
+      <div class="gate-field"><input id="gatePw" type="password" name="password" autocomplete="current-password" spellcheck="false"><button type="button" id="gateEye" aria-pressed="false" aria-controls="gatePw">Показать</button></div>
       <label class="gate-rem"><input type="checkbox" id="gateRem"> Не спрашивать до закрытия вкладки</label>
       <button type="submit" class="gate-btn" id="gateBtn">Войти</button>
       <p class="gate-err" id="gateErr" role="alert"></p>
     </form>
-    <p class="gate-foot">Данные зашифрованы и открываются только после ввода верного пароля. Не пересылайте пароль вместе со ссылкой.</p>
+    <p class="gate-foot">Доступ предоставлен персонально. Данные зашифрованы и открываются только после входа. Не передавайте учётные данные третьим лицам.</p>
   </div>
 </div>
 <div class="utilbar"><div class="wrap">
-  <span></span>
+  <span class="whoami" id="whoami"></span>
   <button class="theme-btn" id="themeBtn" type="button" aria-label="Переключить тему">Светлая / тёмная тема</button>
   <button class="theme-btn export-btn" id="exportBtn" type="button" aria-haspopup="dialog">Выгрузка PDF / PPTX</button>
   <button class="theme-btn logout-btn" id="logoutBtn" type="button">Выйти</button>
@@ -66,13 +64,16 @@
 <main class="wrap" id="main"></main>
 <section class="wrap" id="mapSec" hidden>
   <div class="sec-head"><div><h2>Карта: месторождения и маршруты экспорта</h2><p>Месторождения ДЗО КМГ, нефтепроводы, НПЗ и точки сдачи экспорта. Нажмите на объект или трубопровод, чтобы открыть паспорт.</p></div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="theme-btn" type="button" id="mapFull">На весь экран</button><button class="theme-btn" type="button" id="mapNew">Открыть в новом окне</button><a class="theme-btn" style="text-decoration:none" href="https://vibecode6669.github.io/-/" target="_blank" rel="noopener">Исходная карта ↗</a></div></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="theme-btn" type="button" id="mapFull">На весь экран</button><button class="theme-btn" type="button" id="mapNew">Открыть в новом окне</button></div></div>
   <div class="mapframe" id="mapFrame"></div>
-  <p class="note">Трассы КТК и Узень – Атырау – Самара исправлены: обе проходят по суше. Добавлен нефтепровод Карачаганак – Большой Чаган – Атырау, по которому нефть Карачаганака поступает в систему КТК.</p>
+  <p class="note">Трассы нефтепроводов построены по ключевым пунктам; координаты приблизительные.</p>
 </section>
 
 <footer><div class="wrap">
-  Источник данных: четыре книги Excel по месторождениям. Значения приведены как в исходных листах; единицы измерения выровнены внутри каждого графика. Плановые значения на графиках заштрихованы.
+  <div class="rights">
+    <div class="rights-org">Департамент крупных нефтегазовых проектов АО НК «КазМунайГаз»</div>
+    <p class="rights-txt">© 2026 АО НК «КазМунайГаз». Все права на разработку дашборда и размещённые в нём данные принадлежат Департаменту крупных нефтегазовых проектов. Информация предназначена для служебного пользования; копирование и передача третьим лицам без согласования с департаментом не допускаются.</p>
+  </div>
 </div></footer>
 
 <script src="config.js"></script>
