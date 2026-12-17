@@ -516,14 +516,17 @@ function geoInfo(k, I) {
   const imgs = (I.imgs || []).map(m => `<figure class="geo-img" style="flex:${m.px ? `0 0 ${m.px}px` : m.w || 1}"><img src="${m.src}" alt="${esc(m.cap)}" loading="lazy"><figcaption>${esc(m.cap)}</figcaption></figure>`).join('');
   const ip = imgs ? panel('Схема месторождения', 'нажмите, чтобы увеличить', `<div class="geo-imgs">${imgs}</div>`) : '';
   let html = `<h3 class="sub-h" data-nav="Описание и разработка">Описание месторождения и разработка</h3>` + (I.wide ? `${ip}<div style="margin-top:16px">${panel('Общие сведения', '', left)}</div>` : `<div class="grid2 gi-grid">${panel('Общие сведения', '', left)}${ip}</div>`);
-  const W = I.wells;
-  if (W) {
-    const mx = Math.max(...W.groups.map(x => x.n));
+  const W0 = I.wells;
+  if (W0) {
+    const parts = W0.parts || [], pid = sub('wellsF', 'all'), W = parts.find(p => p.id === pid) || W0;
+    const wsel = parts.length ? `<div class="obj-sel"><span class="obj-sel-l">Месторождение</span>${seg('wellsF', [{ v: 'all', t: 'Все' }].concat(parts.map(p => ({ v: p.id, t: p.id }))), W === W0 ? 'all' : W.id, '')}</div>` : '';
+    const mx = Math.max(1, ...W.groups.map(x => x.n));
     const grp = hbars(W.groups.map(x => ({ label: esc(x.t), extra: x.note ? esc(x.note) : '', bars: [{ v: x.n, color: FC(k), text: fmt(x.n) + ' скв.' }] })), { max: mx });
     const main = W.groups.filter(x => x.items);
-    const det = main.map(x => `<p class="eyebrow" style="margin:4px 0 8px">${esc(x.t)} — ${fmt(x.n)} скв.</p>` + hbars(x.items.map(it => ({ label: esc(it[0]), bars: [{ v: it[1], color: 'var(--c7)', text: fmt(it[1]) }] })), { max: Math.max(...x.items.map(it => it[1])) })).join('<div style="height:12px"></div>');
-    html += `<h3 class="sub-h" data-nav="Фонд скважин">${esc(W.title)}</h3>` + kpis([{ l: 'Общий фонд скважин', v: fmt(W.total), u: 'скв.' }].concat(main.map(x => ({ l: x.t, v: fmt(x.n), u: 'скв.', s: x.items.map(it => `${it[0].toLowerCase()} — ${it[1]}`).slice(0, 3).join(', ') }))));
+    const det = main.map(x => `<p class="eyebrow" style="margin:4px 0 8px">${esc(x.t)} — ${fmt(x.n)} скв.</p>` + hbars(x.items.map(it => ({ label: esc(it[0]), bars: [{ v: it[1], color: 'var(--c7)', text: fmt(it[1]) }] })), { max: Math.max(1, ...x.items.map(it => it[1])) })).join('<div style="height:12px"></div>');
+    html += `<h3 class="sub-h" data-nav="Фонд скважин">${esc(W.title)}</h3>` + wsel + kpis([{ l: 'Общий фонд скважин', v: fmt(W.total), u: 'скв.' }].concat(main.map(x => ({ l: x.t, v: fmt(x.n), u: 'скв.', s: x.items.map(it => `${it[0].toLowerCase()} — ${it[1]}`).slice(0, 3).join(', ') }))));
     html += `<div class="grid2">${panel('Структура фонда', 'скважин', grp)}${panel('Детализация', 'скважин', det)}</div>`;
+    if (W0.note) html += `<p class="note">${esc(W0.note)}</p>`;
     if (W.grid) { const G = W.grid; html += `<div style="margin-top:16px">${panel(G.title, 'скважин', table([{ t: 'Остров' }].concat(G.cols.map(c => ({ t: c, v: true }))).concat([{ t: 'Всего', v: true }]), G.rows.map(r => ({ cells: [esc(r[0])].concat(r.slice(1).map(v => fmt(v))).concat([fmt(sum(r.slice(1)))]) })).concat([{ cls: 'tot', cells: ['Итого'].concat(G.cols.map((_, j) => fmt(sum(G.rows.map(r => r[j + 1]))))).concat([fmt(sum(G.rows.map(r => sum(r.slice(1)))))]) }])))}</div>`; }
   }
   return html;
