@@ -579,7 +579,7 @@ RENDER.geo = {
       let h = secHead(`Геология · ${FN(k)}`, 'Сведения о месторождении и его разработке, эксплуатационные объекты, фонд скважин.') + vsel + kpis(ks) + geoInfo(k, g.info);
       g.extras.filter(ex => ex.type === 'wells').forEach(ex => { h += `<h3 class="sub-h">${ex.title}</h3>` + table([{ t: 'Тип скважин' }, { t: 'Кол-во', v: true }, { t: 'Объекты' }, { t: 'Горизонт' }, { t: 'Средняя глубина (абс. отм.), м', v: true }], ex.rows.map(r => ({ cells: [esc(r[0]), fmt(r[1]), esc(r[2]), esc(r[3]), esc(r[4])] }))); });
       (GI.tables || []).forEach(t => { h += `<h3 class="sub-h">${esc(t.title)}</h3>` + table(t.head.map((x, i) => ({ t: esc(x), v: i > 0 })), t.rows.map(r => ({ cells: [esc(r[0])].concat(r.slice(1).map(v => typeof v === 'number' ? fmtF(v, String(v).split('.')[1] ? String(v).split('.')[1].length : 0) : esc(v))) })), { fit: true }); });
-      const DN = GI.devNotes && GI.devNotes.length ? GI.devNotes : GI.notes;
+      const DN = (GI.notes || []).concat(GI.devNotes || []);
       if (DN && DN.length) h += `<div class="panel geo-notes"><h4>Примечание</h4><ul>${DN.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>`;
       return `<section>${h}</section>`;
     }
