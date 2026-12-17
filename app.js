@@ -576,12 +576,14 @@ RENDER.geo = {
       let h = secHead(`Геология · ${FN(k)}`, 'Сведения о месторождении и его разработке, эксплуатационные объекты, фонд скважин.') + vsel + kpis(ks) + geoInfo(k, g.info);
       g.extras.filter(ex => ex.type === 'wells').forEach(ex => { h += `<h3 class="sub-h">${ex.title}</h3>` + table([{ t: 'Тип скважин' }, { t: 'Кол-во', v: true }, { t: 'Объекты' }, { t: 'Горизонт' }, { t: 'Средняя глубина (абс. отм.), м', v: true }], ex.rows.map(r => ({ cells: [esc(r[0]), fmt(r[1]), esc(r[2]), esc(r[3]), esc(r[4])] }))); });
       (GI.tables || []).forEach(t => { h += `<h3 class="sub-h">${esc(t.title)}</h3>` + table(t.head.map((x, i) => ({ t: esc(x), v: i > 0 })), t.rows.map(r => ({ cells: [esc(r[0])].concat(r.slice(1).map(v => typeof v === 'number' ? fmtF(v, String(v).split('.')[1] ? String(v).split('.')[1].length : 0) : esc(v))) })), { fit: true }); });
-      if (GI.notes && GI.notes.length) h += `<div class="panel geo-notes"><h4>Примечание</h4><ul>${GI.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>`;
+      const DN = GI.devNotes && GI.devNotes.length ? GI.devNotes : GI.notes;
+      if (DN && DN.length) h += `<div class="panel geo-notes"><h4>Примечание</h4><ul>${DN.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>`;
       return `<section>${h}</section>`;
     }
     let html = secHead(`Геология · ${FN(k)}`, 'Запасы нефти и газа по объектам подсчёта и категориям, коэффициенты извлечения.') + vsel + kpis(ks) +
       `<h3 class="sub-h">Запасы по объектам</h3><div class="grid2">${panel('Запасы нефти по объектам', 'млн т', oilChart)}${gasChart}</div>` +
       `<h3 class="sub-h">Запасы по объектам и категориям</h3>${tbl}`;
+    if (GI.devNotes && GI.notes && GI.notes.length) html += `<div class="panel geo-notes" style="margin-top:16px"><h4>Примечание</h4><ul>${GI.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>`;
     if (g.kinNote) html += `<p class="note">${g.kinNote}. Итог по ${FS('Y')} и участку «${KOR()}» сложен из двух участков с разными категориями (В+С1 и C₁+C₂).</p>`;
     // extras
     g.extras.filter(ex => !(g.info && ex.type === 'wells')).forEach(ex => {
