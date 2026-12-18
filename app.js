@@ -439,7 +439,7 @@ RENDER.ov = {
       { l: 'Инвестиции', v: fmt(sum(M.map(m => m.invest)), 1), u: 'млрд $', s: K.filter(k => ovF(k).m.invest != null).map(FS).join(', ') },
       { l: 'Выплаты в бюджет РК', v: fmt(sum(M.map(m => m.rk)), 1), u: 'млрд $', s: 'нарастающим итогом с начала контрактов' }]);
     html += panel('Сроки контрактов', '', ovTimeline(K), `Заливка — истекшая часть срока на ${esc(OV().asof)}; вертикальная линия — текущая дата.`);
-    html += `<div class="grid2">${panel('Текущая добыча нефти / ЖУ', 'тыс. т/сут', ovBars(K, 'oilDay', 'тыс. т/сут'), 'Текущая суточная добыча по паспортам проектов; Дунга — по факту октября 2026.')}
+    html += `<div class="grid2">${panel('Текущая добыча нефти / ЖУ', 'тыс. т/сут', ovBars(K, 'oilDay', 'тыс. т/сут'), `Текущая суточная добыча по паспортам проектов на ${esc(OV().asof)}.`)}
       ${panel('Накопленная добыча нефти / ЖУ', 'млн т', ovBars(K, 'cumOil', 'млн т'))}
       ${panel('Остаточные извлекаемые запасы нефти / конденсата', 'млн т', ovBars(K, 'remOil', 'млн т'), ovNote)}
       ${panel('Отобрано от начальных извлекаемых запасов', '%', ovRings(K), 'Накопленная добыча / (накопленная добыча + остаточные извлекаемые запасы).')}</div>`;
@@ -2150,7 +2150,7 @@ function passportCard(key, color) {
   const pal = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)', 'var(--c6)', 'var(--c8)', '#20A675', '#F39B45'];
   const sh = donut(P.share.map(([n, v], i) => ({ label: n, v, color: /КМГ/.test(n) ? '#00aeef' : pal[i % pal.length], text: '' })), { v: `${P.share.length}`, l: 'акционеров' });
   return `<article class="pass" style="--c:${color}">
-    <header><div><h3>${esc(P.title)}</h3><span class="pass-k">${esc(P.contract)}</span></div><span class="pass-src">паспорт на 01.11.2026</span></header>
+    <header><div><h3>${esc(P.title)}</h3><span class="pass-k">${esc(P.contract)}</span></div><span class="pass-src">паспорт на ${esc(P.asof || '01.11.2026')}</span></header>
     <div class="pass-grid"><div class="pass-sh"><span class="pj-k">Акционеры</span>${sh}</div>
     <div class="pass-b">${P.blocks.map(([t, rows], i) => `<div class="pass-blk" style="animation-delay:${i * 80}ms"><span class="pj-k">${esc(t)}</span>${rows.map(([a, b]) => `<div class="pass-row"><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join('')}</div>`).join('')}</div></div>
     ${P.totals ? `<div class="pass-tot"><span class="pj-k">${esc(P.totals.period)}</span><div>${P.totals.items.map(([a, b, c]) => `<div class="pass-ti"><span>${esc(a)}</span><b>${esc(b)}</b>${c ? `<small>${esc(c)}</small>` : ''}</div>`).join('')}</div></div>` : ''}
