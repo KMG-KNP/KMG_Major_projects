@@ -901,7 +901,7 @@ RENDER.mk = {
   },
   all() {
     const S2 = FIELDS.map(k => ({ k, st: mkStats(DATA.mk[k].products[0]) }));
-    const cards = S2.map(({ k, st }) => `<button type="button" class="op" data-goto="${k}"><div class="op-top">${k === 'X' ? `<span class="lg op-logo"><img src="${(DATA.logos && DATA.logos.KBV) || KBV_LOGO}" alt="КМГ Кашаган Б.В." loading="lazy"></span>` : logoImg(k, 'op-logo')}<span class="op-name"><span class="dot" style="background:${FC(k)}"></span>${k === 'X' ? 'КМГ Кашаган Б.В.' : FS(k)}<small class="op-full">${k === 'X' ? `доля КМГ в ${esc(FS(k))}` : esc(FN(k).replace(/^[^(]*\(|\)$/g, ''))}</small></span>${pill(st.r)}</div>
+    const cards = S2.map(({ k, st }) => `<button type="button" class="op" data-goto="${k}"><div class="op-top">${k === 'X' ? `<span class="lg op-logo"><img src="${(DATA.logos && DATA.logos.KBV) || KBV_LOGO}" alt="КМГ Кашаган Б.В." loading="lazy"></span>` : logoImg(k, 'op-logo')}<span class="op-name"><span class="dot" style="background:${FC(k)}"></span>${k === 'X' ? 'КМГК' : FS(k)}<small class="op-full"${k === 'X' ? ' style="font-size:.72em"' : ''}>${k === 'X' ? `доля КМГ в ${esc(FS(k))}` : esc(FN(k).replace(/^[^(]*\(|\)$/g, ''))}</small></span>${pill(st.r)}</div>
       <dl><dt>Нефть, факт ${ytdLabel(st.li + 1)}</dt><dd>${fmt(st.f)} тыс. т</dd><dt>План за период</dt><dd>${fmt(st.p)} тыс. т</dd>
       <dt>Ср. цена</dt><dd>${st.price == null ? '—' : fmt(st.price, 1) + ' ' + DATA.mk[k].products[0].priceUnit}</dd><dt>Направления</dt><dd>${DATA.mk[k].products[0].dirs.map(d => d.name).join(', ')}</dd></dl></button>`).join('');
     const ktk = FIELDS.filter(k => DATA.mk[k].products[0].dirs.some(d => d.name === 'КТК' && d.price && d.price.some(v => v)));
