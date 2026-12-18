@@ -337,7 +337,7 @@ function render(mode = 'full') {
   const r = RENDER[S.tab];
   const main = $('#main');
   main.innerHTML = S.field === 'all' ? r.all() : r.field(S.field);
-  if (S.field !== 'all') { const lg = logoImg(S.field, 'sec-logo'), h = main.querySelector('.sec-head'); if (lg && h) h.insertAdjacentHTML('afterbegin', lg); }
+  if (S.field !== 'all') { const kbv = S.tab === 'mk' && S.field === 'X' && DATA.logos && DATA.logos.KBV; const lg = kbv ? `<span class="lg sec-logo"><img src="${DATA.logos.KBV}" alt="КМГ Кашаган Б.В." loading="lazy"></span>` : logoImg(S.field, 'sec-logo'), h = main.querySelector('.sec-head'); if (lg && h) h.insertAdjacentHTML('afterbegin', lg); }
   const prevSig = LAST_SIG; LAST_SIG = new Set();
   CHARTS.forEach(c => { LAST_SIG.add(c.sig); if (!REDUCED && (mode === 'full' || !prevSig.has(c.sig))) { const el = document.getElementById(c.id); if (el) el.dataset.anim = '1'; } });
   main.classList.toggle('fx-on', mode === 'full' && !REDUCED);
@@ -416,7 +416,8 @@ function ovCard(k, full) {
   return `<article class="ov-card" style="--c:${FC(k)}">
     <header>${full ? '' : logoImg(k, 'ov-logo') || `<span class="ov-mk${FS(k).length > 4 ? ' sm' : ''}">${esc(FS(k))}</span>`}<div><h3>${esc(FS(k))}</h3><span class="ov-fn">${esc(FN(k))}</span></div></header>
     <div class="ov-ct"><span>${esc(c.type)}</span><b>${c.from} – ${c.to} гг.</b><small>осталось ${ovYears(ovLeft(k))}</small></div>
-    ${ovBlock('Накопленная добыча', ovList(f.cum))}
+    ${f.gen ? ovBlock('Общие сведения', ovGenHTML(f)) : ''}
+    ${ovBlock(`Накопленная добыча${f.cumAsof ? ` <small>на ${esc(f.cumAsof)}</small>` : ''}`, ovList(f.cum))}
     ${ovBlock('Запасы', ovRes(f.res))}
     ${ovBlock('Текущая добыча', ovList(f.cur))}
     ${ovBlock(`Производственные объекты${f.fac.n ? ` <small>(${esc(f.fac.n)})</small>` : ''}`, ovList(f.fac.rows))}
@@ -424,6 +425,15 @@ function ovCard(k, full) {
     <div class="ov-fin"><p class="ov-cap">${esc(f.fin.period[0].toUpperCase() + f.fin.period.slice(1))}</p>${ovList(f.fin.rows)}</div>
     ${full ? '' : `<button type="button" class="ov-go" data-goto="${k}">Подробнее о ${esc(FS(k))} →</button>`}
   </article>`;
+}
+const ovGenHTML = f => `<div class="ov-gen"><div><span>Открыто</span><b>${f.gen.disc}</b></div><div><span>Добыча с</span><b>${f.gen.start}</b></div></div><p class="ov-gen-t"><span>Стадия:</span> ${esc(f.gen.stage)}</p><p class="ov-gen-t"><span>Реализация:</span> ${esc(f.gen.sales)}</p>`;
+const ovGen = f => [{ l: 'Год открытия', v: String(f.gen.disc) }, { l: 'Начало добычи', v: String(f.gen.start) }, { l: 'Стадия разработки', v: f.gen.stage }, { l: 'Реализация', v: f.gen.sales }];
+const OV_EFF = [['staff', 'Общая численность', 'чел.', 0], ['udProd', 'Удельная добыча', 'тыс. т/чел.', 1], ['udOpex', 'Удельные эксплуатационные затраты', '$/б.н.э.', 2], ['udTax', 'Удельные налоги', 'млн $/чел.', 2], ['tax', 'Налоги / выручка', '%', 0], ['rev', 'Выручка', 'млрд $', 2]];
+const ovEffList = e => [{ l: 'Социальные проекты', v: e.social }].concat(OV_EFF.map(([key, l, u, d]) => ({ l: key === 'rev' || key === 'tax' ? `${l} (${key === 'rev' ? e.revL : e.taxL})` : l, v: e[key] == null ? '' : `${key === 'rev' && e[key] < 1 ? fmt(e[key] * 1000, 0) + ' млн $' : fmtF(e[key], d) + (u === '%' ? '%' : ' ' + u)}` })));
+function ovEffPanels(K) {
+  const KE = K.filter(k => ovF(k).eff); if (!KE.length) return '';
+  const one = ([key, l, u, d]) => panel(l, u, hbars(KE.map(k => { const e = ovF(k).eff, v = e[key]; return { label: `${dotHTML(k)} ${esc(FS(k))}`, extra: key === 'rev' ? esc(e.revL) : key === 'tax' ? esc(e.taxL) : '', bars: [{ v, color: FC(k), text: v == null ? 'нет данных' : (u === '%' ? fmtF(v, d) + '%' : `${fmtF(v, d)} ${u}`) }] }; })));
+  return `<h3 class="sub-h">Показатели эффективности</h3><div class="grid2">${OV_EFF.map(one).join('')}</div><p class="note">По паспортам проектов на ${esc(OV().asof)}. Выручка и доля налогов у ТШО — за 2026 г., у остальных — факт 2025 г. Социальные проекты: ${KE.map(k => `${FS(k)} — ${ovF(k).eff.social}`).join('; ')}.</p>`;
 }
 const ovKeys = () => FIELDS.filter(k => ovF(k));
 const ovBars = (keys, key, unit, d) => hbars(keys.map(k => { const m = ovF(k).m, v = m[key]; return { label: `${dotHTML(k)} ${esc(FS(k))}`, bars: [{ v, color: FC(k), text: v == null ? 'нет данных' : `${key === 'oilDay' && m.oilDayText ? m.oilDayText : fmt(v, d)} ${unit}` }] }; }));
@@ -434,10 +444,10 @@ RENDER.ov = {
   all() {
     const K = ovKeys(); if (!K.length) return `<section>${secHead('Общие данные', '')}<div class="empty-note">Нет данных</div></section>`;
     const M = K.map(k => ovF(k).m);
-    let html = secHead('Общие данные по месторождениям', `Сроки контрактов, запасы, текущая и накопленная добыча, производственные объекты, экспортные маршруты и финансовые итоги. Данные на ${esc(OV().asof)}.`);
+    let html = secHead('Общие данные по месторождениям', `Сроки контрактов, общие сведения, запасы, текущая и накопленная добыча, производственные объекты, экспортные маршруты, финансовые итоги и показатели эффективности. Данные на ${esc(OV().asof)}.`);
     html += kpis([
       { l: 'Текущая добыча нефти и ЖУ', v: '≈' + fmt(sum(M.map(m => m.oilDay)), 0), u: 'тыс. т/сут', s: K.map(k => `${FS(k)} ${ovF(k).m.oilDayText || fmt(ovF(k).m.oilDay)}`).join(' · ') },
-      { l: 'Накопленная добыча нефти и ЖУ', v: fmt(sum(M.map(m => m.cumOil)), 0), u: 'млн т', s: 'за всё время работы' },
+      { l: 'Накопленная добыча нефти и ЖУ', v: fmt(sum(M.map(m => m.cumOil)), 0), u: 'млн т', s: (() => { const ds = [...new Set(K.map(k => ovF(k).cumAsof).filter(Boolean))]; return ds.length ? ds.map(d => `${K.filter(k => ovF(k).cumAsof === d).map(FS).join(', ')} — на ${d}`).join('; ') : 'за всё время работы'; })() },
       { l: 'Инвестиции', v: fmt(sum(M.map(m => m.invest)), 1), u: 'млрд $', s: K.filter(k => ovF(k).m.invest != null).map(FS).join(', ') },
       { l: 'Выплаты в бюджет РК', v: fmt(sum(M.map(m => m.rk)), 1), u: 'млрд $', s: 'нарастающим итогом с начала контрактов' }]);
     html += panel('Сроки контрактов', '', ovTimeline(K), `Заливка — истекшая часть срока на ${esc(OV().asof)}; вертикальная линия — текущая дата.`);
@@ -447,7 +457,8 @@ RENDER.ov = {
       ${panel('Отобрано от начальных извлекаемых запасов', '%', ovRings(K), 'Накопленная добыча / (накопленная добыча + остаточные извлекаемые запасы).')}</div>`;
     const fin = [['invest', 'Инвестиции', 'var(--c2)'], ['rk', 'Выплаты РК', 'var(--c1)'], ['kmg', 'КМГ (дивиденды / выплаты)', 'var(--c3)']];
     html += panel('Финансовые итоги с начала контрактов', 'млрд $', hbLegend(fin.map(([, n, c]) => ({ name: n, color: c }))) + hbars(K.map(k => ({ label: `${dotHTML(k)} ${esc(FS(k))}`, extra: esc(ovF(k).fin.period), bars: fin.map(([key, , c]) => { const v = ovF(k).m[key]; return { v, color: c, text: v == null ? 'нет данных' : `${fmt(v, v < 1 ? 3 : 1)} млрд $` }; }) }))),
-      'Периоды различаются: ТШО, КПО, НКОК — по 01.11.2026, Дунга — по 01.10.2026. У НКОК вместо выплат акционерам — возмещаемые затраты акционерам (58 млрд $).');
+      `С начала контрактов по ${esc(OV().asof)}. У ${FS('X')} вместо выплат акционерам — возмещаемые затраты акционерам (${fmt((ovF('X').fin.rows.find(r => /Возмещ/.test(r.l)) || {}).v, 1)} млрд $); у ${FS('X')} по КМГ — дивиденды, у остальных — выплаты КМГ.`);
+    html += ovEffPanels(K);
     html += `<h3 class="sub-h">Карточки месторождений</h3><div class="ov-grid">${K.map(k => ovCard(k)).join('')}</div>`;
     const PSI = (DATA.passports || {}).items || {};
     if (Object.keys(PSI).length) html += `<h3 class="sub-h">Паспорта проектов</h3><div class="pass-list">${FIELDS.filter(k => PSI[k]).map(k => passportCard(k, FC(k))).join('')}</div>`;
@@ -459,13 +470,14 @@ RENDER.ov = {
     let html = secHead(`Общие данные · ${FN(k)}`, `Контракт (${c.type}) ${c.from}–${c.to} гг. Данные на ${esc(OV().asof)}.`);
     html += kpis([
       { l: `Текущая добыча: ${f.cur[0].l.toLowerCase()}`, v: m.oilDayText || fmt(m.oilDay), u: 'тыс. т/сут', s: f.cur[0].n || '' },
-      { l: `Накопленная добыча: ${f.cum[0].l.toLowerCase()}`, v: fmt(m.cumOil, m.cumOil < 10 ? 2 : 1), u: 'млн т', s: f.cum[1] ? `${f.cum[1].l.toLowerCase()} — ${fmt(f.cum[1].v)} ${f.cum[1].u}` : '' },
+      { l: `Накопленная добыча${f.cumAsof ? ` на ${f.cumAsof}` : ''}: ${f.cum[0].l.toLowerCase()}`, v: fmt(m.cumOil, m.cumOil < 10 ? 2 : 1), u: 'млн т', s: f.cum[1] ? `${f.cum[1].l.toLowerCase()} — ${fmt(f.cum[1].v)} ${f.cum[1].u}` : '' },
       { l: 'Остаточные извлекаемые запасы', v: fmt(m.remOil), u: 'млн т', s: `отобрано ${pct(m.cumOil / (m.cumOil + m.remOil), 0)} от начальных извлекаемых` },
       { l: 'До окончания контракта', v: ovYears(ovLeft(k)), s: `${c.type}, ${c.from}–${c.to} гг.` }]);
     html += panel('Срок контракта', '', ovTimeline([k]));
     html += `<div class="grid2">${ovCard(k, true)}<div class="stack">
       ${panel('Отобрано от начальных извлекаемых запасов', '%', ovRings([k]), ({ X: 'Остаточные извлекаемые запасы — по категории С1.', Z: 'Накопленная добыча — жидкие углеводороды, запасы — конденсат.', D: 'Остаточные извлекаемые запасы — 20 млн т.' })[k] || 'Накопленная добыча / (накопленная добыча + остаточные извлекаемые запасы).')}
       ${panel(`Финансовые итоги ${f.fin.period}`, '', hbars(f.fin.rows.map(r => ({ label: esc(r.l), bars: [{ v: r.u === 'млн $' ? r.v / 1000 : r.v, color: r.sub || /КМГ/.test(r.l) ? 'var(--c3)' : FC(k), text: `${fmt(r.v, r.v < 10 ? 2 : 1)} ${r.u}` }] }))), f.fin.rows.some(r => r.n) ? f.fin.rows.filter(r => r.n).map(r => `${r.l} — ${r.n}.`).join(' ') : '')}
+      ${f.eff ? panel('Показатели эффективности', '', ovList(ovEffList(f.eff))) : ''}
     </div></div>`;
     if (((DATA.passports || {}).items || {})[k]) html += `<h3 class="sub-h">Паспорт проекта</h3>${passportCard(k, FC(k))}`;
     return `<section>${html}${srcNote(OV().src)}</section>`;
@@ -821,7 +833,7 @@ function mkStats(pr) {
 }
 RENDER.mk = {
   field(k) {
-    PANEL_NOTE = k === 'X' ? 'Данные на долю КМГ Кашаган Б.В.' : '';
+    PANEL_NOTE = '';
     try { return this.fieldInner(k); } finally { PANEL_NOTE = ''; }
   },
   fieldInner(k) {
@@ -857,7 +869,7 @@ RENDER.mk = {
     const dirTbl = table([{ t: 'Направление' }, { t: 'План', v: true }, { t: 'Факт', v: true }, { t: 'Откл.', v: true }, { t: 'Выполнение', v: true }].concat(pd.length || pr.avgPrice ? [{ t: `Ср. цена, ${pr.priceUnit}`, v: true }] : []),
       st.dirs.map(d => ({ cells: [esc(d.name), fmt(d.p), fmt(d.f), (d.f - d.p >= 0 ? '+' : '') + fmt(d.f - d.p), d.p ? pill(d.r) : '<span class="pill neutral">без плана</span>'].concat(pd.length || pr.avgPrice ? [d.price == null ? null : fmt(d.price, 1)] : []) }))
         .concat(multi ? [{ cls: 'tot', cells: ['Итого', fmt(st.p), fmt(st.f), (st.f - st.p >= 0 ? '+' : '') + fmt(st.f - st.p), pill(st.r)].concat(pd.length || pr.avgPrice ? [st.price == null ? null : fmt(st.price, 1)] : []) }] : []));
-    let html = secHead(`Маркетинг · ${FN(k)}`, `Реализация продукции в 2026 году: план, факт по направлениям и цены. Последний месяц с фактом — ${MNF[st.li]} 2026.${k === 'X' ? ' Данные — на долю КМГ Кашаган Б.В.' : ''}`, seg('mk' + k, names.map(x => ({ v: x, t: x })), pn, '')) +
+    let html = secHead(`Маркетинг · ${FN(k)}`, `Реализация продукции в 2026 году: план, факт по направлениям и цены. Последний месяц с фактом — ${MNF[st.li]} 2026.`, seg('mk' + k, names.map(x => ({ v: x, t: x })), pn, '')) +
       kpis(ks) + `<div class="grid2">${panel(`${pr.name}: реализация по месяцам`, pr.unit, volChart, multi ? 'План — суммарно по направлениям (заштриховано), факт — по направлениям.' : 'Заштриховано — план.')}${priceChart}</div>
       <h3 class="sub-h">${pr.name}: итоги ${ytdLabel(n)} по направлениям</h3>${dirTbl}`;
     if (m.table) {
@@ -902,7 +914,7 @@ RENDER.mk = {
     const ktkTot = hbars(kv.map(k => { const v = sum(DATA.mk[k].products[0].dirs.find(d => d.name === 'КТК').fact.slice(0, MONTHS26.indexOf(LAST_COMMON()) + 1).map(x => x || 0)); return { label: `<span class="dot" style="background:${FC(k)};margin-right:6px"></span>${FS(k)}${k === 'X' ? '*' : ''}`, bars: [{ v, color: FC(k), text: fmt(v) + ' тыс. т' }] }; }));
     const kShare = kv.includes('X') ? ` * ${FS('X')} — на долю КМГ Кашаган Б.В.` : '';
     const exec = hbars(S2.map(({ k, st }) => ({ label: `<span class="dot" style="background:${FC(k)};margin-right:6px"></span>${FS(k)}`, bars: [{ v: st.r, color: FC(k), text: pct(st.r) }] })), { max: Math.max(1.2, ...S2.map(x => x.st.r)) });
-    return `<section>${secHead('Маркетинг · все месторождения', `Реализация нефти в 2026 году: выполнение плана и цены. Остальные продукты — во вкладке каждого месторождения. ${FS('X')} — на долю КМГ Кашаган Б.В.`)}<div class="ops">${cards}</div>
+    return `<section>${secHead('Маркетинг · все месторождения', `Реализация нефти в 2026 году: выполнение плана и цены. Остальные продукты — во вкладке каждого месторождения.`)}<div class="ops">${cards}</div>
       <div class="grid2">${panel('Цена реализации через КТК', '$/барр.', ktkChart, 'Y в сравнение не входит: его цена указана в $/т без разбивки по направлениям.')}${panel('Выполнение плана реализации нефти', `факт / план, ${ytdLabel(S2[0].st.li + 1)}`, exec)}</div>
       <div class="grid2">${panel('Реализация нефти через КТК по месяцам', 'тыс. т', ktkVol, `Факт по месяцам 2026 года, все проекты.${kShare}`)}${panel('Через КТК с начала года', 'тыс. т', ktkTot, `Сумма за ${ytdLabel(MONTHS26.indexOf(LAST_COMMON()) + 1)}.${kShare}`)}</div>
       ${EXTRA.mkAll()}${srcNote('листы «маркетинг» каждой книги.')}</section>`;
@@ -2883,7 +2895,7 @@ const EXTRA = {
   },
   mkAll() {
     const S2 = FIELDS.map(k => ({ k, st: mkStats(DATA.mk[k].products[0]) }));
-    return `<h3 class="sub-h">Карта реализации нефти</h3>${panel('Реализация нефти 2026: план и факт по месяцам', 'тыс. т', `<p class="pf-how">Как читать: сверху — выполнение плана, снизу — <b>факт / план</b>. План — сумма по всем направлениям.</p>${mkPF()}`, `Пунктирные ячейки — месяцы без факта: показан только план. ${FS('X')} — на долю КМГ Кашаган Б.В.`)}<div style="margin-top:16px">${panel('Выполнение плана реализации нефти, 2026', 'факт / план за период', rings(S2.map(({ k, st }) => ({ label: `${dotHTML(k)}${FS(k)}`, r: st.r, text: pct(st.r, 0), color: FC(k), sub: `${fmt(st.f)} из ${fmt(st.p)} тыс. т, ${ytdLabel(st.li + 1)}` }))))}</div>`;
+    return `<h3 class="sub-h">Карта реализации нефти</h3>${panel('Реализация нефти 2026: план и факт по месяцам', 'тыс. т', `<p class="pf-how">Как читать: сверху — выполнение плана, снизу — <b>факт / план</b>. План — сумма по всем направлениям.</p>${mkPF()}`, 'Пунктирные ячейки — месяцы без факта: показан только план.')}<div style="margin-top:16px">${panel('Выполнение плана реализации нефти, 2026', 'факт / план за период', rings(S2.map(({ k, st }) => ({ label: `${dotHTML(k)}${FS(k)}`, r: st.r, text: pct(st.r, 0), color: FC(k), sub: `${fmt(st.f)} из ${fmt(st.p)} тыс. т, ${ytdLabel(st.li + 1)}` }))))}</div>`;
   },
   enAll() {
     const E = FIELDS.map(k => ({ k, ...enSummary(k) }));
@@ -3112,7 +3124,28 @@ function openReport() {
   document.addEventListener('keydown', function esc2(e) { if (e.key === 'Escape') { close(); document.removeEventListener('keydown', esc2); } });
   $('#repText').focus();
 }
+/* накопленная добыча в «Общих данных» — из раздела «Добыча» (годовые итоги + помесячный факт текущего года) */
+function syncOvCum() {
+  const OVF = (DATA.overview || {}).fields || {};
+  FIELDS.forEach(k => {
+    const f = OVF[k], p = DATA.prod[k], em = ((DATA.econMain || {}).rows || {})[k];
+    if (!f || !p || !em || !f.cum || !f.cum.length) return;
+    const yr = p.last.slice(0, 4), M = p.months;
+    const yrs = Object.keys(em).filter(y => y < yr && em[y] && em[y][0]).sort();
+    const mon = key => sum(M.map((m, i) => m.startsWith(yr) && m <= p.last ? (p.mon[key] && p.mon[key].fact[i]) || 0 : 0));
+    const oil = (sum(yrs.map(y => em[y][0])) + mon('oil')) / 1000;
+    const gas = (sum(Object.keys(em).filter(y => y < yr).map(y => em[y][1] || 0)) + mon('agas')) / 1000;
+    const nx = +p.last.slice(5) + 1, asof = nx > 12 ? `01.01.${+yr + 1}` : `01.${String(nx).padStart(2, '0')}.${yr}`;
+    const PI = ((DATA.passports || {}).items || {})[k], gen = PI && PI.blocks.find(b => b[0] === 'Общие сведения'), st = gen && gen[1].find(r => r[0] === 'Начало добычи');
+    const from = yrs[0], note = st && from && +st[1] < +from ? `с ${from} г.` : '';
+    f.cum[0].v = +oil.toFixed(oil < 20 ? 3 : 1); if (note) f.cum[0].n = note;
+    if (f.cum[1]) { f.cum[1].v = +gas.toFixed(1); if (note) f.cum[1].n = note; }
+    f.cumAsof = asof; if (f.m) f.m.cumOil = f.cum[0].v;
+    if (PI) { const b = PI.blocks.find(x => /^Накопленная добыча/.test(x[0])); if (b) { b[0] = `Накопленная добыча на ${asof}${note ? ` (${note})` : ''}`; b[1].forEach((r, i) => { const c = f.cum[i]; if (c) r[1] = `${fmt(c.v, c.v < 20 ? 2 : 1)} ${c.u}`; }); } }
+  });
+}
 function startApp() {
+  syncOvCum();
   const eb = $('#exportBtn'); if (eb && !eb.dataset.bound) { eb.dataset.bound = '1'; eb.addEventListener('click', openExport); }
   ksMount();
   const last = LAST_COMMON();
