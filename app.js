@@ -288,8 +288,10 @@ function hbLegend(items) { return `<div class="legend">${items.map(i => `<span>$
 function kpis(list) {
   return `<div class="kpis">${list.map(k => `<div class="kpi"><span class="l">${NM(k.l)}</span><span class="v">${k.v}${k.u ? `<small>${k.u}</small>` : ''}</span>${k.s ? `<span class="s">${NM(k.s)}</span>` : ''}</div>`).join('')}</div>`;
 }
+let PANEL_NOTE = '';
 function panel(title, unit, body, note, right) {
   title = NM(title); note = NM(note);
+  if (PANEL_NOTE) note = note ? `<b>${PANEL_NOTE}</b> ${note}` : `<b>${PANEL_NOTE}</b>`;
   return `<div class="panel"><div class="chart-head"><h3>${title}</h3>${right || ''}${unit ? `<span class="unit">${unit}</span>` : ''}</div>${body}${note ? `<p class="note">${note}</p>` : ''}</div>`;
 }
 function table(cols, rows, opts = {}) {
@@ -448,7 +450,7 @@ RENDER.ov = {
       'Периоды различаются: ТШО, КПО, НКОК — по 01.11.2026, Дунга — по 01.10.2026. У НКОК вместо выплат акционерам — возмещаемые затраты акционерам (58 млрд $).');
     html += `<h3 class="sub-h">Карточки месторождений</h3><div class="ov-grid">${K.map(k => ovCard(k)).join('')}</div>`;
     const PSI = (DATA.passports || {}).items || {};
-    if (Object.keys(PSI).length) html += `<h3 class="sub-h">Паспорта проектов и КТК</h3><div class="pass-list">${FIELDS.filter(k => PSI[k]).map(k => passportCard(k, FC(k))).join('')}${PSI.KTK ? passportCard('KTK', '#8291A5') : ''}</div>`;
+    if (Object.keys(PSI).length) html += `<h3 class="sub-h">Паспорта проектов</h3><div class="pass-list">${FIELDS.filter(k => PSI[k]).map(k => passportCard(k, FC(k))).join('')}</div>`;
     return `<section>${html}${srcNote(OV().src)}</section>`;
   },
   field(k) {
@@ -819,6 +821,10 @@ function mkStats(pr) {
 }
 RENDER.mk = {
   field(k) {
+    PANEL_NOTE = k === 'X' ? 'Данные на долю КМГ Кашаган Б.В.' : '';
+    try { return this.fieldInner(k); } finally { PANEL_NOTE = ''; }
+  },
+  fieldInner(k) {
     const m = DATA.mk[k];
     const names = m.products.map(p => p.name);
     const pn = names.includes(sub('mk' + k)) ? sub('mk' + k) : names[0];
