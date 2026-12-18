@@ -310,7 +310,7 @@ const logoImg = (k, cls = '') => DATA && DATA.logos && DATA.logos[k] ? `<span cl
    State
    ============================================================ */
 const TABS = [
-  { id: 'ov', t: 'Общие данные' }, { id: 'geo', t: 'Геология' }, { id: 'prod', t: 'Добыча' }, { id: 'mk', t: 'Маркетинг' }, { id: 'en', t: 'Электроэнергетика' },
+  { id: 'ov', t: 'Общие данные' }, { id: 'geo', t: 'Геология' }, { id: 'drill', t: 'Бурение' }, { id: 'prod', t: 'Добыча' }, { id: 'mk', t: 'Маркетинг' }, { id: 'en', t: 'Электроэнергетика' },
   { id: 'eco', t: 'Экология' }, { id: 'rel', t: 'Надёжность' }, { id: 'lc', t: 'Местное содержание' }, { id: 'econ', t: 'Экономика' }, { id: 'proj', t: 'Проекты' }, { id: 'tech', t: 'Тех. схемы' }];
 const S = { tab: 'ov', field: 'all', sub: {} };
 function readHash() {
@@ -516,21 +516,67 @@ function geoInfo(k, I) {
   const imgs = (I.imgs || []).map(m => `<figure class="geo-img" style="flex:${m.px ? `0 0 ${m.px}px` : m.w || 1}"><img src="${m.src}" alt="${esc(m.cap)}" loading="lazy"><figcaption>${esc(m.cap)}</figcaption></figure>`).join('');
   const ip = imgs ? panel('Схема месторождения', 'нажмите, чтобы увеличить', `<div class="geo-imgs">${imgs}</div>`) : '';
   let html = `<h3 class="sub-h" data-nav="Описание и разработка">Описание месторождения и разработка</h3>` + (I.wide ? `${ip}<div style="margin-top:16px">${panel('Общие сведения', '', left)}</div>` : `<div class="grid2 gi-grid">${panel('Общие сведения', '', left)}${ip}</div>`);
+  return html;
+}
+
+// ---------- Бурение: фонд скважин ----------
+function wellsBlock(k) {
+  const g = DATA.geo[k]; if (!g) return '';
+  const I = g.info || {}; let html = '';
   const W0 = I.wells;
   if (W0) {
-    const parts = W0.parts || [], pid = sub('wellsF', 'all'), W = parts.find(p => p.id === pid) || W0;
-    const wsel = parts.length ? `<div class="obj-sel"><span class="obj-sel-l">Месторождение</span>${seg('wellsF', [{ v: 'all', t: 'Все' }].concat(parts.map(p => ({ v: p.id, t: p.id }))), W === W0 ? 'all' : W.id, '')}</div>` : '';
+    const parts = W0.parts || [], pid = sub('wellsF' + k, 'all'), W = parts.find(p => p.id === pid) || W0;
+    const wsel = parts.length ? `<div class="obj-sel"><span class="obj-sel-l">Месторождение</span>${seg('wellsF' + k, [{ v: 'all', t: 'Все' }].concat(parts.map(p => ({ v: p.id, t: p.id }))), W === W0 ? 'all' : W.id, '')}</div>` : '';
     const mx = Math.max(1, ...W.groups.map(x => x.n));
     const grp = hbars(W.groups.map(x => ({ label: esc(x.t), extra: x.note ? esc(x.note) : '', bars: [{ v: x.n, color: FC(k), text: fmt(x.n) + ' скв.' }] })), { max: mx });
     const main = W.groups.filter(x => x.items);
     const det = main.map(x => `<p class="eyebrow" style="margin:4px 0 8px">${esc(x.t)} — ${fmt(x.n)} скв.</p>` + hbars(x.items.map(it => ({ label: esc(it[0]), bars: [{ v: it[1], color: 'var(--c7)', text: fmt(it[1]) }] })), { max: Math.max(1, ...x.items.map(it => it[1])) })).join('<div style="height:12px"></div>');
-    html += `<h3 class="sub-h" data-nav="Фонд скважин">${esc(W.title)}</h3>` + wsel + kpis([{ l: 'Общий фонд скважин', v: fmt(W.total), u: 'скв.' }].concat(main.map(x => ({ l: x.t, v: fmt(x.n), u: 'скв.', s: x.items.map(it => `${it[0].toLowerCase()} — ${it[1]}`).slice(0, 3).join(', ') }))));
+    html += `<h3 class="sub-h" data-nav="Фонд скважин · ${FS(k)}">${esc(W.title)}</h3>` + wsel + kpis([{ l: 'Общий фонд скважин', v: fmt(W.total), u: 'скв.' }].concat(main.map(x => ({ l: x.t, v: fmt(x.n), u: 'скв.', s: x.items.map(it => `${it[0].toLowerCase()} — ${it[1]}`).slice(0, 3).join(', ') }))));
     html += `<div class="grid2">${panel('Структура фонда', 'скважин', grp)}${panel('Детализация', 'скважин', det)}</div>`;
     if (W0.note) html += `<p class="note">${esc(W0.note)}</p>`;
     if (W.grid) { const G = W.grid; html += `<div style="margin-top:16px">${panel(G.title, 'скважин', table([{ t: 'Остров' }].concat(G.cols.map(c => ({ t: c, v: true }))).concat([{ t: 'Всего', v: true }]), G.rows.map(r => ({ cells: [esc(r[0])].concat(r.slice(1).map(v => fmt(v))).concat([fmt(sum(r.slice(1)))]) })).concat([{ cls: 'tot', cells: ['Итого'].concat(G.cols.map((_, j) => fmt(sum(G.rows.map(r => r[j + 1]))))).concat([fmt(sum(G.rows.map(r => sum(r.slice(1)))))]) }])))}</div>`; }
   }
+  (g.extras || []).filter(ex => ex.type === 'wells').forEach(ex => { html += `<h3 class="sub-h" data-nav="Фонд скважин · ${FS(k)}">${esc(ex.title)} · ${FN(k)}</h3>` + table([{ t: 'Тип скважин' }, { t: 'Кол-во', v: true }, { t: 'Объекты' }, { t: 'Горизонт' }, { t: 'Средняя глубина (абс. отм.), м', v: true }], ex.rows.map(r => ({ cells: [esc(r[0]), fmt(r[1]), esc(r[2]), esc(r[3]), esc(r[4])] }))); });
   return html;
 }
+function drillPlan(k, withKpi) {
+  const P = (DATA.drill || {})[k]; if (!P) return '';
+  const R = P.rows, yrs = R.map(r => String(r[0])), oil = R.map(r => r[1]), gas = R.map(r => r[2]), inj = R.map(r => r[3] || 0);
+  const tot = R.map(r => r[1] + r[2] + (r[3] || 0)); let c = 0; const cum = tot.map(v => (c += v));
+  const T = sum(tot), O = sum(oil), G = sum(gas), J = sum(inj);
+  const zero = yrs.filter((y, i) => !tot[i]);
+  const pause = zero.length ? (zero.length > 1 && +zero[zero.length - 1] - +zero[0] === zero.length - 1 ? `${zero[0]}–${zero[zero.length - 1]}` : zero.join(', ')) : '';
+  let html = `<h3 class="sub-h" data-nav="График бурения · ${FS(k)}">${esc(P.title)}</h3>`;
+  if (withKpi) html += kpis([{ l: 'Скважин к бурению', v: fmt(T), u: 'скв.', s: `${yrs[0]}–${yrs[yrs.length - 1]} гг.` }, { l: 'Добывающие нефтяные', v: fmt(O), u: 'скв.', s: pct(O / T, 0) + ' программы' }, { l: 'Добывающие газовые', v: fmt(G), u: 'скв.', s: G ? `${yrs.filter((y, i) => gas[i]).join(', ')} гг.` : '' }].concat(J ? [{ l: 'Нагнетательные', v: fmt(J), u: 'скв.' }] : []).concat(pause ? [{ l: 'Пауза в бурении', v: pause, s: 'бурение не планируется' }] : []));
+  const ch = chartBox({
+    title: 'График бурения', cats: yrs, height: 300, lFmt: v => fmtF(v, 0), yFmt: v => fmtF(v, 0), rFmt: v => fmtF(v, 0),
+    series: [{ name: 'Добывающие (нефть)', color: 'var(--c1)', values: oil, unit: 'скв.', stack: 's' }, { name: 'Добывающие (газ)', color: 'var(--c6)', values: gas.map(v => v || null), unit: 'скв.', stack: 's' }]
+      .concat(J ? [{ name: 'Нагнетательные', color: 'var(--c7)', values: inj.map(v => v || null), unit: 'скв.', stack: 's' }] : [])
+      .concat([{ name: 'Накопленным итогом (правая шкала)', kind: 'line', axis: 'right', color: '#F39B45', values: cum, unit: 'скв.' }])
+  });
+  const dash = v => v ? fmt(v) : '—';
+  const tbl = table(P.cols.map((t, i) => ({ t, v: i > 0 })).concat([{ t: 'Всего', v: true }, { t: 'Накопленно', v: true }]),
+    R.map((r, i) => ({ cells: [String(r[0]), dash(r[1]), dash(r[2]), dash(r[3]), fmt(tot[i]), fmt(cum[i])] }))
+      .concat([{ cls: 'tot', cells: ['Итого', fmt(O), dash(G), dash(J), fmt(T), ''] }]));
+  html += panel('Бурение по годам', 'скважин', ch, `Столбцы — скважины по типам, линия (правая шкала) — накопленный итог до ${fmt(T)} скв. Годы без бурения показаны нулём.`);
+  html += `<div style="margin-top:16px">${tbl}</div>`;
+  if (P.src) html += `<p class="note">Источник: ${esc(P.src)}.</p>`;
+  return html;
+}
+RENDER.drill = {
+  field(k) {
+    let html = secHead(`Бурение · ${FN(k)}`, 'План бурения и фонд скважин.');
+    const a = drillPlan(k, true), b = wellsBlock(k);
+    if (!a && !b) html += `<div class="panel"><p class="note" style="margin:0">По ${FN(k)} данных о бурении и фонде скважин в модели пока нет.</p></div>`;
+    return `<section>${html}${a}${b}</section>`;
+  },
+  all() {
+    let html = secHead('Бурение', 'План бурения и фонд скважин по месторождениям.');
+    FIELDS.forEach(k => { html += drillPlan(k, true); });
+    FIELDS.forEach(k => { html += wellsBlock(k); });
+    return `<section>${html}</section>`;
+  }
+};
 
 RENDER.geo = {
   field(k) {
@@ -574,10 +620,9 @@ RENDER.geo = {
         .concat(g.totals.map(o => ({ cls: 'tot', cells: [esc(o.obj), esc(o.cat)].concat(cols.map(c => o[c] == null ? null : fmtF(o[c], GEO_COLS[c].d))) }))), { fit: true });
     const GI = g.info || {};
     const view = g.info && sub('geoView') === 'dev' ? 'dev' : 'res';
-    const vsel = g.info ? `<div class="obj-sel"><span class="obj-sel-l">Подраздел</span>${seg('geoView', [{ v: 'res', t: 'Запасы' }, { v: 'dev', t: 'Разработка и фонд скважин' }], view, '')}</div>` : '';
+    const vsel = g.info ? `<div class="obj-sel"><span class="obj-sel-l">Подраздел</span>${seg('geoView', [{ v: 'res', t: 'Запасы' }, { v: 'dev', t: 'Разработка' }], view, '')}</div>` : '';
     if (view === 'dev') {
-      let h = secHead(`Геология · ${FN(k)}`, 'Сведения о месторождении и его разработке, эксплуатационные объекты, фонд скважин.') + vsel + kpis(ks) + geoInfo(k, g.info);
-      g.extras.filter(ex => ex.type === 'wells').forEach(ex => { h += `<h3 class="sub-h">${ex.title}</h3>` + table([{ t: 'Тип скважин' }, { t: 'Кол-во', v: true }, { t: 'Объекты' }, { t: 'Горизонт' }, { t: 'Средняя глубина (абс. отм.), м', v: true }], ex.rows.map(r => ({ cells: [esc(r[0]), fmt(r[1]), esc(r[2]), esc(r[3]), esc(r[4])] }))); });
+      let h = secHead(`Геология · ${FN(k)}`, 'Сведения о месторождении и его разработке, эксплуатационные объекты. Фонд скважин — во вкладке «Бурение».') + vsel + kpis(ks) + geoInfo(k, g.info);
       (GI.tables || []).forEach(t => { h += `<h3 class="sub-h">${esc(t.title)}</h3>` + table(t.head.map((x, i) => ({ t: esc(x), v: i > 0 })), t.rows.map(r => ({ cells: [esc(r[0])].concat(r.slice(1).map(v => typeof v === 'number' ? fmtF(v, String(v).split('.')[1] ? String(v).split('.')[1].length : 0) : esc(v))) })), { fit: true }); });
       const DN = (GI.notes || []).concat(GI.devNotes || []);
       if (DN && DN.length) h += `<div class="panel geo-notes"><h4>Примечание</h4><ul>${DN.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>`;
@@ -589,7 +634,7 @@ RENDER.geo = {
     if (GI.devNotes && GI.notes && GI.notes.length) html += `<div class="panel geo-notes" style="margin-top:16px"><h4>Примечание</h4><ul>${GI.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>`;
     if (g.kinNote) html += `<p class="note">${g.kinNote}. Итог по ${FS('Y')} и участку «${KOR()}» сложен из двух участков с разными категориями (В+С1 и C₁+C₂).</p>`;
     // extras
-    g.extras.filter(ex => !(g.info && ex.type === 'wells')).forEach(ex => {
+    g.extras.filter(ex => ex.type !== 'wells').forEach(ex => {
       html += `<h3 class="sub-h">${ex.title}</h3>`;
       if (ex.type === 'params') html += `<div class="params">${ex.rows.map(r => `<div><div class="v">${fmt(r[2])}<small>${esc(r[1] === '—' ? '' : r[1])}</small></div><div class="l">${esc(r[0])}</div></div>`).join('')}</div>`;
       if (ex.type === 'hbar') html += `<div class="panel">${hbars(ex.rows.map(r => ({ label: esc(r[0]), bars: [{ v: r[1], color: FC(k), text: fmtF(r[1], 2) + ' %' }] })))}<p class="note">Компонентный состав по образцам ВК, мол. %.</p></div>`;
@@ -616,8 +661,6 @@ RENDER.geo = {
         ex.rows.forEach(r => { if (r[0] !== cur) { cur = r[0]; rows.push({ group: esc(cur) }); } rows.push({ cls: cur === 'В целом' ? 'tot' : '', cells: [esc(r[1]), fmt(r[2], 1), fmt(r[3], 1), fmtF(r[4], 3)] }); });
         html += table([{ t: 'Вид запасов' }, { t: 'Геологические', v: true }, { t: 'Извлекаемые', v: true }, { t: 'Коэф. извлечения', v: true }], rows);
       }
-      if (ex.type === 'wells' && !g.info) html += table([{ t: 'Тип скважин' }, { t: 'Кол-во', v: true }, { t: 'Объекты' }, { t: 'Горизонт' }, { t: 'Средняя глубина (абс. отм.), м', v: true }],
-        ex.rows.map(r => ({ cells: [esc(r[0]), fmt(r[1]), esc(r[2]), esc(r[3]), esc(r[4])] })));
     });
     const src = { D: 'книга D, лист «Геология».', X: 'книга X, листы «Геология», «Геология 1», «Геология 2».', Y: 'книга Y, листы «Геология 1», «Геология 2».', Z: 'книга Z, листы «Геология», «Геология 1»–«Геология 3».' }[k];
     html += refPanel('geo', k);
@@ -710,7 +753,7 @@ RENDER.prod = {
       const q = prodStats(k, kk), u = p.mon[kk];
       return { cells: [esc(u.name), esc(u.unit), fmt(q.pYTD), fmt(q.fYTD), (q.fYTD - q.pYTD >= 0 ? '+' : '') + fmt(q.fYTD - q.pYTD), q.ratio == null ? null : pill(q.ratio), fmt(q.plan26), fmt(q.fact25)] };
     });
-    let html = secHead(`Добыча · ${FN(k)}`, `Помесячный план-факт ${yearsAv.length > 2 ? `${yearsAv[yearsAv.length - 1]}–2026` : '2025–2026'} и многолетняя динамика. Последний месяц с фактом — ${mLong(p.last)}.`,
+    let html = secHead(`Добыча · ${FN(k)}`, `Помесячный план-факт ${yearsAv.length > 2 ? `${yearsAv[yearsAv.length - 1]}–2026` : '2025–2026'} и многолетняя динамика. Последний месяц с фактом — ${mLong(p.last)}.${k === 'X' ? ' Добыча — 100% месторождения (не на долю КМГ).' : ''}`,
       seg('prodKey' + k, keys.map(kk => ({ v: kk, t: p.mon[kk].name })), key, '')) + ks +
       `<div class="grid2">${panel(`${s.name} по месяцам, ${yr}`, s.unit, monChart, '', (yearsAv.length > 2 ? ysel('prodYear', yearsAv, yr) : seg('prodYear', [{ v: '2025', t: '2025' }, { v: '2026', t: '2026' }], yr)))}
        ${(aKey ? panel(aKey === 'oil' ? `${p.mon.oil.name} по годам` : 'Газ по годам', aUnit, annChart, '2026 — годовой план.') : '')}</div>
@@ -808,7 +851,7 @@ RENDER.mk = {
     const dirTbl = table([{ t: 'Направление' }, { t: 'План', v: true }, { t: 'Факт', v: true }, { t: 'Откл.', v: true }, { t: 'Выполнение', v: true }].concat(pd.length || pr.avgPrice ? [{ t: `Ср. цена, ${pr.priceUnit}`, v: true }] : []),
       st.dirs.map(d => ({ cells: [esc(d.name), fmt(d.p), fmt(d.f), (d.f - d.p >= 0 ? '+' : '') + fmt(d.f - d.p), d.p ? pill(d.r) : '<span class="pill neutral">без плана</span>'].concat(pd.length || pr.avgPrice ? [d.price == null ? null : fmt(d.price, 1)] : []) }))
         .concat(multi ? [{ cls: 'tot', cells: ['Итого', fmt(st.p), fmt(st.f), (st.f - st.p >= 0 ? '+' : '') + fmt(st.f - st.p), pill(st.r)].concat(pd.length || pr.avgPrice ? [st.price == null ? null : fmt(st.price, 1)] : []) }] : []));
-    let html = secHead(`Маркетинг · ${FN(k)}`, `Реализация продукции в 2026 году: план, факт по направлениям и цены. Последний месяц с фактом — ${MNF[st.li]} 2026.`, seg('mk' + k, names.map(x => ({ v: x, t: x })), pn, '')) +
+    let html = secHead(`Маркетинг · ${FN(k)}`, `Реализация продукции в 2026 году: план, факт по направлениям и цены. Последний месяц с фактом — ${MNF[st.li]} 2026.${k === 'X' ? ' Данные — на долю КМГ Кашаган Б.В.' : ''}`, seg('mk' + k, names.map(x => ({ v: x, t: x })), pn, '')) +
       kpis(ks) + `<div class="grid2">${panel(`${pr.name}: реализация по месяцам`, pr.unit, volChart, multi ? 'План — суммарно по направлениям (заштриховано), факт — по направлениям.' : 'Заштриховано — план.')}${priceChart}</div>
       <h3 class="sub-h">${pr.name}: итоги ${ytdLabel(n)} по направлениям</h3>${dirTbl}`;
     if (m.table) {
@@ -852,7 +895,7 @@ RENDER.mk = {
       tipExtra: i => tipRow('Итого через КТК', fmt(sum(kv.map(k => DATA.mk[k].products[0].dirs.find(d => d.name === 'КТК').fact[i] || 0))) + ' тыс. т') });
     const ktkTot = hbars(kv.map(k => { const v = sum(DATA.mk[k].products[0].dirs.find(d => d.name === 'КТК').fact.slice(0, MONTHS26.indexOf(LAST_COMMON()) + 1).map(x => x || 0)); return { label: `<span class="dot" style="background:${FC(k)};margin-right:6px"></span>${FS(k)}`, bars: [{ v, color: FC(k), text: fmt(v) + ' тыс. т' }] }; }));
     const exec = hbars(S2.map(({ k, st }) => ({ label: `<span class="dot" style="background:${FC(k)};margin-right:6px"></span>${FS(k)}`, bars: [{ v: st.r, color: FC(k), text: pct(st.r) }] })), { max: Math.max(1.2, ...S2.map(x => x.st.r)) });
-    return `<section>${secHead('Маркетинг · все месторождения', 'Реализация нефти в 2026 году: выполнение плана и цены. Остальные продукты — во вкладке каждого месторождения.')}<div class="ops">${cards}</div>
+    return `<section>${secHead('Маркетинг · все месторождения', `Реализация нефти в 2026 году: выполнение плана и цены. Остальные продукты — во вкладке каждого месторождения. ${FS('X')} — на долю КМГ Кашаган Б.В.`)}<div class="ops">${cards}</div>
       <div class="grid2">${panel('Цена реализации через КТК', '$/барр.', ktkChart, 'Y в сравнение не входит: его цена указана в $/т без разбивки по направлениям.')}${panel('Выполнение плана реализации нефти', `факт / план, ${ytdLabel(S2[0].st.li + 1)}`, exec)}</div>
       <div class="grid2">${panel('Реализация нефти через КТК по месяцам', 'тыс. т', ktkVol, 'Факт по месяцам 2026 года, все проекты.')}${panel('Через КТК с начала года', 'тыс. т', ktkTot, `Сумма за ${ytdLabel(MONTHS26.indexOf(LAST_COMMON()) + 1)}.`)}</div>
       ${EXTRA.mkAll()}${srcNote('листы «маркетинг» каждой книги.')}</section>`;
@@ -3014,10 +3057,10 @@ async function setUser(email) {
 function reportContext() {
   const tab = (TABS.find(t => t.id === S.tab) || {}).t || S.tab;
   const fld = S.field === 'all' ? 'Все месторождения' : FS(S.field);
-  const SL = { geoView: 'Вид', wellsF: 'Фонд скважин', enMonth: 'Месяц', prodYear: 'Год', pfProdYear: 'Год', prodKey: 'Показатель', mk: 'Продукт', liftY: 'Год', yPlant: 'Объект', xPart: 'Часть', tech: 'Схема', xSeason: 'Сезон', relRange: 'Период', ecoRange: 'Период', prodAnnAll: 'Период', eView: 'Вид' };
-  const SV = { res: 'Запасы', dev: 'Разработка и фонд скважин', all: 'Все' };
+  const SL = { wellsF: 'Фонд скважин', geoView: 'Вид', enMonth: 'Месяц', prodYear: 'Год', pfProdYear: 'Год', prodKey: 'Показатель', mk: 'Продукт', liftY: 'Год', yPlant: 'Объект', xPart: 'Часть', tech: 'Схема', xSeason: 'Сезон', relRange: 'Период', ecoRange: 'Период', prodAnnAll: 'Период', eView: 'Вид' };
+  const SV = { res: 'Запасы', dev: 'Разработка', all: 'Все' };
   const fv = v => /^\d{4}-\d{2}$/.test(v) ? `${MN[+v.slice(5) - 1]} ${v.slice(0, 4)}` : (SV[v] || v);
-  const subs = Object.entries(S.sub || {}).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${SL[k] || k}: ${fv(String(v))}`).join('; ');
+  const subs = Object.entries(S.sub || {}).map(([k, v]) => [/^wellsF/.test(k) ? 'wellsF' : k, v]).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${SL[k] || k}: ${fv(String(v))}`).join('; ');
   return { tab, fld, subs, url: location.href.startsWith('http') ? location.href : '' };
 }
 function openReport() {
