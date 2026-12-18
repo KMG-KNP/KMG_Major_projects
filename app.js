@@ -897,13 +897,14 @@ RENDER.mk = {
       zero: false, xFmt: c => MN[+c.slice(5) - 1], tipTitle: c => mLong(c)
     });
     const kv = FIELDS.filter(k => DATA.mk[k].products[0].dirs.some(d => d.name === 'КТК'));
-    const ktkVol = chartBox({ title: 'Реализация через КТК', cats: MONTHS26.slice(0, MONTHS26.indexOf(LAST_COMMON()) + 1), series: kv.map(k => { const d = DATA.mk[k].products[0].dirs.find(d => d.name === 'КТК'); return { name: FS(k), color: FC(k), values: d.fact.slice(0, MONTHS26.indexOf(LAST_COMMON()) + 1), unit: 'тыс. т' }; }), xFmt: c => MN[+c.slice(5) - 1], tipTitle: c => mLong(c),
+    const ktkVol = chartBox({ title: 'Реализация через КТК', cats: MONTHS26.slice(0, MONTHS26.indexOf(LAST_COMMON()) + 1), series: kv.map(k => { const d = DATA.mk[k].products[0].dirs.find(d => d.name === 'КТК'); return { name: FS(k) + (k === 'X' ? '*' : ''), color: FC(k), values: d.fact.slice(0, MONTHS26.indexOf(LAST_COMMON()) + 1), unit: 'тыс. т' }; }), xFmt: c => MN[+c.slice(5) - 1], tipTitle: c => mLong(c),
       tipExtra: i => tipRow('Итого через КТК', fmt(sum(kv.map(k => DATA.mk[k].products[0].dirs.find(d => d.name === 'КТК').fact[i] || 0))) + ' тыс. т') });
-    const ktkTot = hbars(kv.map(k => { const v = sum(DATA.mk[k].products[0].dirs.find(d => d.name === 'КТК').fact.slice(0, MONTHS26.indexOf(LAST_COMMON()) + 1).map(x => x || 0)); return { label: `<span class="dot" style="background:${FC(k)};margin-right:6px"></span>${FS(k)}`, bars: [{ v, color: FC(k), text: fmt(v) + ' тыс. т' }] }; }));
+    const ktkTot = hbars(kv.map(k => { const v = sum(DATA.mk[k].products[0].dirs.find(d => d.name === 'КТК').fact.slice(0, MONTHS26.indexOf(LAST_COMMON()) + 1).map(x => x || 0)); return { label: `<span class="dot" style="background:${FC(k)};margin-right:6px"></span>${FS(k)}${k === 'X' ? '*' : ''}`, bars: [{ v, color: FC(k), text: fmt(v) + ' тыс. т' }] }; }));
+    const kShare = kv.includes('X') ? ` * ${FS('X')} — на долю КМГ Кашаган Б.В.` : '';
     const exec = hbars(S2.map(({ k, st }) => ({ label: `<span class="dot" style="background:${FC(k)};margin-right:6px"></span>${FS(k)}`, bars: [{ v: st.r, color: FC(k), text: pct(st.r) }] })), { max: Math.max(1.2, ...S2.map(x => x.st.r)) });
     return `<section>${secHead('Маркетинг · все месторождения', `Реализация нефти в 2026 году: выполнение плана и цены. Остальные продукты — во вкладке каждого месторождения. ${FS('X')} — на долю КМГ Кашаган Б.В.`)}<div class="ops">${cards}</div>
       <div class="grid2">${panel('Цена реализации через КТК', '$/барр.', ktkChart, 'Y в сравнение не входит: его цена указана в $/т без разбивки по направлениям.')}${panel('Выполнение плана реализации нефти', `факт / план, ${ytdLabel(S2[0].st.li + 1)}`, exec)}</div>
-      <div class="grid2">${panel('Реализация нефти через КТК по месяцам', 'тыс. т', ktkVol, 'Факт по месяцам 2026 года, все проекты.')}${panel('Через КТК с начала года', 'тыс. т', ktkTot, `Сумма за ${ytdLabel(MONTHS26.indexOf(LAST_COMMON()) + 1)}.`)}</div>
+      <div class="grid2">${panel('Реализация нефти через КТК по месяцам', 'тыс. т', ktkVol, `Факт по месяцам 2026 года, все проекты.${kShare}`)}${panel('Через КТК с начала года', 'тыс. т', ktkTot, `Сумма за ${ytdLabel(MONTHS26.indexOf(LAST_COMMON()) + 1)}.${kShare}`)}</div>
       ${EXTRA.mkAll()}${srcNote('листы «маркетинг» каждой книги.')}</section>`;
   }
 };
@@ -2882,7 +2883,7 @@ const EXTRA = {
   },
   mkAll() {
     const S2 = FIELDS.map(k => ({ k, st: mkStats(DATA.mk[k].products[0]) }));
-    return `<h3 class="sub-h">Карта реализации нефти</h3>${panel('Реализация нефти 2026: план и факт по месяцам', 'тыс. т', `<p class="pf-how">Как читать: сверху — выполнение плана, снизу — <b>факт / план</b>. План — сумма по всем направлениям.</p>${mkPF()}`, 'Пунктирные ячейки — месяцы без факта: показан только план. Y: факт реализации за сентябрь ещё не внесён.')}<div style="margin-top:16px">${panel('Выполнение плана реализации нефти, 2026', 'факт / план за период', rings(S2.map(({ k, st }) => ({ label: `${dotHTML(k)}${FS(k)}`, r: st.r, text: pct(st.r, 0), color: FC(k), sub: `${fmt(st.f)} из ${fmt(st.p)} тыс. т, ${ytdLabel(st.li + 1)}` }))))}</div>`;
+    return `<h3 class="sub-h">Карта реализации нефти</h3>${panel('Реализация нефти 2026: план и факт по месяцам', 'тыс. т', `<p class="pf-how">Как читать: сверху — выполнение плана, снизу — <b>факт / план</b>. План — сумма по всем направлениям.</p>${mkPF()}`, `Пунктирные ячейки — месяцы без факта: показан только план. ${FS('X')} — на долю КМГ Кашаган Б.В.`)}<div style="margin-top:16px">${panel('Выполнение плана реализации нефти, 2026', 'факт / план за период', rings(S2.map(({ k, st }) => ({ label: `${dotHTML(k)}${FS(k)}`, r: st.r, text: pct(st.r, 0), color: FC(k), sub: `${fmt(st.f)} из ${fmt(st.p)} тыс. т, ${ytdLabel(st.li + 1)}` }))))}</div>`;
   },
   enAll() {
     const E = FIELDS.map(k => ({ k, ...enSummary(k) }));
