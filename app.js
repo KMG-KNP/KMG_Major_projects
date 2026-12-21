@@ -312,7 +312,7 @@ const logoImg = (k, cls = '') => DATA && DATA.logos && DATA.logos[k] ? `<span cl
    State
    ============================================================ */
 const TABS = [
-  { id: 'ov', t: 'Общие данные' }, { id: 'geo', t: 'Геология' }, { id: 'drill', t: 'Бурение' }, { id: 'prod', t: 'Добыча' }, { id: 'mk', t: 'Маркетинг' }, { id: 'en', t: 'Электроэнергетика' },
+  { id: 'ov', t: 'Общие данные' }, { id: 'geo', t: 'Геология' }, { id: 'drill', t: 'Бурение' }, { id: 'prod', t: 'Добыча' }, { id: 'plan', t: 'План 2027–2031' }, { id: 'mk', t: 'Маркетинг' }, { id: 'en', t: 'Электроэнергетика' },
   { id: 'eco', t: 'Экология' }, { id: 'rel', t: 'Надёжность' }, { id: 'lc', t: 'Местное содержание' }, { id: 'econ', t: 'Экономика' }, { id: 'proj', t: 'Проекты' }, { id: 'tech', t: 'Тех. схемы' }];
 const S = { tab: 'ov', field: 'all', sub: {} };
 function readHash() {
@@ -357,6 +357,8 @@ document.addEventListener('click', e => {
   if (t) { S.tab = t.dataset.tab; render(); t.scrollIntoView && 0; return; }
   const f = e.target.closest('[data-f]');
   if (f) { S.field = f.dataset.f; render(); return; }
+  const tg = e.target.closest('[data-tabgo]');
+  if (tg) { S.tab = tg.dataset.tabgo; render(); window.scrollTo({ top: $('nav.disc').offsetTop, behavior: 'smooth' }); return; }
   const g = e.target.closest('[data-goto]');
   if (g) { S.field = g.dataset.goto; render(); window.scrollTo({ top: $('nav.disc').offsetTop, behavior: 'smooth' }); return; }
   const b = e.target.closest('[data-seg] button');
@@ -477,9 +479,51 @@ function plTable(keys) {
 }
 const plNote = () => `2025 — факт, 2026 — годовой план (в подсказке — факт янв–${MN[plN26() - 1]}), 2027 — план из письма по КНП, 2028–2031 — бизнес-план. Доля КМГ в 2025–2026 — расчётно по долям участия (ТШО 20%, Кашаган 16,88%, КПО 10%, Дунга 60%); в 2027–2031 — как в источнике (по Кашагану в источнике эффективно ~16,55%).`;
 /* главный экран: текущая добыча и план до 2031 — отдельно 100% и доля КМГ */
+/* единый график: 2025–2026 по годам → 2027 по месяцам → 2028–2031 по годам (у месяцев своя шкала) */
+function planTimeline(keys, kmg) {
+  const P = PLN(), YA = ['2025', '2026'], YB = P.years.slice(1), key = 'oil' + (kmg ? 'Kmg' : '');
+  const W = 1180, H = 360, L = 44, R = 12, T = 34, Bt = 58, ih = H - T - Bt;
+  const ua = 1.45, gp = 0.9, units = (YA.length + YB.length) * ua + 12 + gp * 2, U = (W - L - R) / units;
+  const slots = []; let x = L;
+  const ann = y => ({ kind: 'y', y, w: U * ua, vals: keys.map(k => (plOil(k, y, kmg) || 0) / 1000) });
+  YA.forEach(y => { slots.push({ ...ann(y), x }); x += U * ua; });
+  const xm0 = x + U * gp * 0.5; x += U * gp;
+  MN.forEach((m, i) => { slots.push({ kind: 'm', i, x, w: U, vals: keys.map(k => P.mon[k][key][i] || 0) }); x += U; });
+  const xm1 = x + U * gp * 0.5; x += U * gp;
+  YB.forEach(y => { slots.push({ ...ann(y), x }); x += U * ua; });
+  const tot = s => sum(s.vals);
+  const nA = nice(0, Math.max(...slots.filter(s => s.kind === 'y').map(tot)) * 1.12, 4), nM = nice(0, Math.max(...slots.filter(s => s.kind === 'm').map(tot)) * 1.12, 4);
+  const yA = v => T + ih - v / nA.hi * ih, yM = v => T + ih - v / nM.hi * ih;
+  let g = `<rect x="${xm0}" y="${T - 22}" width="${xm1 - xm0}" height="${ih + 22}" rx="8" class="plt-band"/>`;
+  nA.t.forEach(v => { g += `<line class="gl" x1="${L}" x2="${xm0}" y1="${yA(v)}" y2="${yA(v)}"/><line class="gl" x1="${xm1}" x2="${W - R}" y1="${yA(v)}" y2="${yA(v)}"/><text x="${L - 6}" y="${yA(v) + 4}" text-anchor="end">${fmt(v)}</text>`; });
+  nM.t.forEach(v => { g += `<line class="gl" x1="${xm0 + 34}" x2="${xm1 - 4}" y1="${yM(v)}" y2="${yM(v)}" style="opacity:.6"/><text x="${xm0 + 30}" y="${yM(v) + 4}" text-anchor="end">${fmt(v)}</text>`; });
+  g += `<text x="${L - 6}" y="${T - 14}" text-anchor="end" class="plt-u">млн т</text><text x="${xm0 + 30}" y="${T - 14}" text-anchor="end" class="plt-u">тыс. т</text>`;
+  slots.forEach((s, si) => {
+    const bw = s.kind === 'y' ? s.w * 0.62 : s.w * 0.7, bx = s.x + (s.w - bw) / 2, Y = s.kind === 'y' ? yA : yM;
+    if (s.kind === 'm') { s.x += 0; }
+    let acc = 0, bars = '';
+    s.vals.forEach((v, j) => { if (!v) return; const y1 = Y(acc + v), h = Y(acc) - y1; acc += v;
+      bars += `<rect x="${bx}" y="${y1}" width="${bw}" height="${Math.max(0.5, h)}" rx="${keys.length === 1 || j === keys.length - 1 ? 2 : 0}" style="fill:${keys.length > 1 ? FC(keys[j]) : kmg ? 'var(--c7)' : FC(keys[j])}${s.y === '2026' ? ';opacity:.82' : ''}"/>`; });
+    const t = tot(s), lt = s.kind === 'y' ? fmtF(t, t < 1 ? 2 : 1) : fmt(t, t < 10 ? 1 : 0);
+    const lab = s.kind === 'y' ? (s.y === '2025' ? '2025 факт' : s.y === '2026' ? '2026 план' : s.y) : MN[s.i];
+    const head = s.kind === 'y' ? plLbl(s.y) : `${MNF[s.i]} 2027 · план`, u = s.kind === 'y' ? 'млн т' : 'тыс. т';
+    const tip = `<b>${esc(head)}${kmg ? ' · доля КМГ' : ''}</b>` + (keys.length > 1 ? keys.map((k, j) => tipRow(`<i class="sw" style="background:${FC(k)}"></i>${esc(FS(k))}`, (s.kind === 'y' ? fmtF(s.vals[j], 2) : fmt(s.vals[j], 0)) + ' ' + u)).join('') : '') + tipRow('Итого', (s.kind === 'y' ? fmtF(t, 2) : fmt(t, 0)) + ' ' + u) + (s.y === '2026' ? tipRow(`Факт янв–${MN[plN26() - 1]}`, fmtF(sum(keys.map(k => plFact26(k, kmg))) / 1000, 2) + ' млн т') : '');
+    g += `<g class="plt-s" data-tip="${esc(tip)}" style="--d:${si * 35}ms"><rect class="plt-hit" x="${s.x}" y="${T - 22}" width="${s.w}" height="${ih + 22 + 20}"/>${bars}<text class="dl dl-tot plt-t" x="${s.x + s.w / 2}" y="${Y(t) - 5}" text-anchor="middle">${lt}</text><text x="${s.x + s.w / 2}" y="${T + ih + 16}" text-anchor="middle"${s.kind === 'y' ? ' class="plt-yl"' : ''}>${lab}</text></g>`;
+  });
+  g += `<line class="base" x1="${L}" x2="${W - R}" y1="${T + ih}" y2="${T + ih}"/>`;
+  const cap = (a, b, t) => `<text class="plt-cap" x="${(a + b) / 2}" y="${H - 10}" text-anchor="middle">${t}</text><line class="plt-br" x1="${a + 4}" x2="${b - 4}" y1="${H - 26}" y2="${H - 26}"/>`;
+  g += cap(L, xm0, 'Факт и текущий план') + cap(xm0, xm1, '2027 · план по месяцам, тыс. т') + cap(xm1, W - R, 'Бизнес-план, млн т');
+  const leg = keys.length > 1 ? `<div class="legend">${keys.map(k => `<span><span class="dot" style="background:${FC(k)}"></span>${esc(FS(k))}</span>`).join('')}</div>` : '';
+  return `${leg}<div class="plt"><svg viewBox="0 0 ${W} ${H}" class="plt-svg" role="img" aria-label="План добычи нефти до 2031 года">${g}</svg><div class="tip"></div></div>`;
+}
+function planMainPanel(keys) {
+  const kmg = sub('plMode', '100') === 'kmg';
+  const sw = seg('plMode', [{ v: '100', t: '100% проектов' }, { v: 'kmg', t: 'Доля КМГ' }], kmg ? 'kmg' : '100');
+  return panel(`Добыча нефти: текущая и план до 2031 года · ${kmg ? 'доля КМГ' : '100% проектов'}`, '', planTimeline(keys, kmg), plNote(), sw);
+}
 function planMain(keys) {
   if (!PLN()) return '';
-  return `<h3 class="sub-h" data-nav="План добычи до 2031">Добыча нефти: текущая и план до 2031 года</h3><div class="grid2">${panel('100% проектов', 'млн т', plChart(keys, false))}${panel('На долю КМГ', 'млн т', plChart(keys, true))}</div><p class="note">${plNote()}</p>`;
+  return `<h3 class="sub-h" data-nav="План добычи до 2031">Добыча нефти: текущая и план до 2031 года</h3>${planMainPanel(keys)}<p style="margin-top:10px"><button type="button" class="btn-link" data-tabgo="plan">Подробно: вкладка «План 2027–2031» →</button></p>`;
 }
 /* план 2027 по месяцам */
 function plMon(keys, prod, kmg) {
@@ -510,7 +554,7 @@ function planProd(keys) {
     { l: 'План добычи нефти 2027, доля КМГ', v: fmt(t27(true) / 1000, 2), u: 'млн т', s: one ? `доля ${plRateL(k0)}` : `${pct(t27(true) / t27(false), 1)} от 100%` },
     { l: 'Бизнес-план 2027–2031, 100%', v: fmt(bp(false) / 1000, 1), u: 'млн т', s: `доля КМГ — ${fmt(bp(true) / 1000, 1)} млн т` },
     { l: 'Пик добычи по БП', v: peak.y, s: `${fmt(peak.v / 1000, 2)} млн т, 100%` }]);
-  h += `<div class="grid2">${panel('Добыча нефти по годам · 100%', 'млн т', plChart(keys, false))}${panel('Добыча нефти по годам · доля КМГ', 'млн т', plChart(keys, true))}</div><p class="note">${plNote()}</p>`;
+  h += panel('100% проектов', '', planTimeline(keys, false)) + `<div style="margin-top:16px">${panel('На долю КМГ', '', planTimeline(keys, true))}</div><p class="note">${plNote()}</p>`;
   h += `<div style="margin-top:16px">${plTable(keys)}</div><p class="note">тыс. т</p>`;
   // помесячный план 2027
   const prod = sub('pl27P' + (one ? k0 : ''), 'oil') === 'gas' ? 'gas' : 'oil', u = prod === 'oil' ? 'тыс. т' : 'млн м³';
@@ -807,6 +851,10 @@ function prodStats(k, key = 'oil', thru) {
   return { fYTD, pYTD, plan26, fact25, plan25, ratio: ratio(fYTD, pYTD), li, i26, months: li - i26 + 1 };
 }
 const ytdLabel = n => `янв–${MN[n - 1]} 2026`;
+RENDER.plan = {
+  all() { return `<section>${secHead('План добычи 2027–2031 · все КНП', 'План на 2027 год по месяцам и бизнес-план 2028–2031: на 100% проектов и на долю КМГ.')}${PLN() ? planProd(FIELDS) : '<div class="empty-note">Нет данных</div>'}</section>`; },
+  field(k) { return `<section>${secHead(`План добычи 2027–2031 · ${FN(k)}`, 'План на 2027 год по месяцам и бизнес-план 2028–2031: на 100% проекта и на долю КМГ.')}${PLN() ? planProd([k]) : '<div class="empty-note">Нет данных</div>'}</section>`; }
+};
 RENDER.prod = {
   field(k) {
     const p = DATA.prod[k];
@@ -861,7 +909,6 @@ RENDER.prod = {
       table([{ t: 'Продукт' }, { t: 'Ед. изм.' }, { t: 'План', v: true }, { t: 'Факт', v: true }, { t: 'Откл.', v: true }, { t: 'Выполнение', v: true }, { t: 'План 2026', v: true }, { t: 'Факт 2025', v: true }], rows);
     if (p.summary) html += `<h3 class="sub-h">${p.summary.title}</h3>` + table(p.summary.cols.map((c, i) => ({ t: c, v: i >= 2 && i <= 7 })),
       p.summary.rows.map(r => ({ cells: [esc(r[0]), esc(r[1]), fmt(r[2], 2), fmt(r[3], 2), fmt(r[4], 2), (r[5] >= 0 ? '+' : '') + fmt(r[5], 3), fmt(r[6], 2), (r[7] >= 0 ? '+' : '') + fmt(r[7], 3), `<span class="txt">${esc(r[8])}</span>`] })));
-    html += planProd([k]);
     const src = { D: 'книга D, листы «Добыча», «Добыча 1», «Добыча 2».', X: 'книга X, листы «Добыча 2025», «Добыча др. года», «СКП Проекты».', Y: 'книга Y, лист «Добыча Все».', Z: `книга Z, листы «Добыча 2025», «Добыча», «${FS('Z')} Другие года».` }[k];
     return `<section>${html}${srcNote(src)}</section>`;
   },
@@ -897,7 +944,7 @@ RENDER.prod = {
     ${prodDonuts()}
     <div class="grid2">${panel('Выполнение плана по нефти, 2026', 'факт / план, %', exec, lowPlanNote())}
     ${panel('Добыча по годам', aKey === 'oil' ? 'млн т' : 'млрд м³', annChart, 'D: 2000–2025; X: 2016–2025; Y: 2006–2025; Z: нефть (стабильная) с 2012, газ с 1998.', seg('prodAnnAll', [{ v: 'oil', t: 'Нефть' }, { v: 'gas', t: 'Газ' }], aKey))}</div>
-    ${EXTRA.prodAll()}${planProd(FIELDS)}${srcNote('листы «Добыча» каждой книги.')}</section>`;
+    ${EXTRA.prodAll()}${srcNote('листы «Добыча» каждой книги.')}</section>`;
   }
 };
 
@@ -2965,6 +3012,17 @@ function enhance(root) {
     };
     d.addEventListener('pointerover', e => { const t = e.target.closest('[data-dn-i]'); set(t ? t.dataset.dnI : null); });
     d.addEventListener('pointerleave', () => set(null));
+  });
+  $$('.plt', root).forEach(h => {
+    const tip = h.querySelector('.tip'), sv = h.querySelector('svg');
+    const move = e => { const c = e.target.closest('.plt-s'); $$('.plt-s.on', h).forEach(x => x.classList.remove('on'));
+      if (!c) { tip.style.opacity = 0; return; } c.classList.add('on');
+      tip.innerHTML = c.dataset.tip; tip.style.opacity = 1;
+      const hr = h.getBoundingClientRect(), cr = c.querySelector('.plt-hit').getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
+      let left = cr.right - hr.left + 8; if (left + tw > hr.width) left = cr.left - hr.left - tw - 8;
+      tip.style.transform = `translate(${clamp(left, 0, Math.max(0, hr.width - tw))}px,${clamp(e.clientY - hr.top - th / 2, 0, Math.max(0, hr.height - th))}px)`; };
+    sv.addEventListener('pointermove', move); sv.addEventListener('pointerdown', move);
+    sv.addEventListener('pointerleave', () => { tip.style.opacity = 0; $$('.plt-s.on', h).forEach(x => x.classList.remove('on')); });
   });
   $$('.hm', root).forEach(h => {
     const tip = h.querySelector('.tip');
