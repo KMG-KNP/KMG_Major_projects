@@ -158,7 +158,7 @@ function drawChart(el, spec) {
   const lf = (v, s) => (s && s.lFmt) ? s.lFmt(v) : spec.lFmt ? spec.lFmt(v) : spec.yFmt && !spec.lRaw ? spec.yFmt(v) : (Math.abs(v) >= 100 ? fmtF(v, 0) : Math.abs(v) >= 10 ? fmtF(v, 1) : fmtF(v, Math.abs(v) < 1 && v !== 0 ? 2 : 1)) + (s && s.unit === '%' ? '%' : '');
   for (let i = 0; i < n; i++) {
     stacks.forEach((st, si) => {
-      let pos = 0, neg = 0, nSeg = 0, tot = 0, lastY = null, lastNeg = false;
+      let pos = 0, neg = 0, nSeg = 0, tot = 0, lastY = null, lastNeg = false, lastS = null;
       const x0 = m.l + band * i + (band - gw) / 2 + sw * si;
       const pad = stacks.length > 1 ? Math.min(2, sw * 0.12) : 0;
       for (const s of bars) {
@@ -171,12 +171,12 @@ function drawChart(el, spec) {
         const fill = s.hatch ? `url(#${pats[s.color]})` : s.color;
         const style = s.hatch ? `fill:${fill};stroke:${s.color};stroke-width:1` : `fill:${fill}`;
         svg += `<rect x="${x0 + pad / 2}" y="${y1}" width="${Math.max(1, sw - pad)}" height="${h}" rx="${Math.min(2, sw / 4)}" style="${style}${A ? `;transform-origin:0 ${y0}px;animation-delay:${Math.round(i * dly + si * 35)}ms` : ''}" class="fx-bar"${s.opacity ? ` opacity="${s.opacity}"` : ''}/>`;
-        nSeg++; tot += v;
+        nSeg++; tot += v; lastS = s;
         if (LBL && !s.noLabel) LB.push({ dark: !s.hatch && isDark(s.color), seg: true, x: x0 + sw / 2, y: (y1 + y2) / 2 + 3.5, h, w: sw - pad, t: lf(v, s), pr: 2, cls: s.hatch ? 'dl dl-in dl-p' : 'dl dl-in', stack: st, i });
         lastY = v >= 0 ? y(pos) : y(neg); lastNeg = v < 0;
       }
       if (LBL && nSeg) {
-        const multi = nSeg > 1, sOne = bars.find(s => (s.stack || s.name) === st);
+        const multi = nSeg > 1, sOne = lastS || bars.find(s => (s.stack || s.name) === st);
         // одиночный столбец — подпись над ним; стопка — подписи сегментов внутри и итог над стопкой
         const top = lastY, hgt = lastNeg ? 0 : y0 - lastY, dk = !!(sOne && !sOne.hatch && isDark(sOne.color));
         if (!multi) { const k = LB.length - 1; LB[k] = { dark: dk, x: x0 + sw / 2, y: lastNeg ? lastY + 12 : lastY - 4, t: LB[k].t, pr: 1, cls: sOne && sOne.hatch ? 'dl dl-p' : 'dl', w: sw, top, hgt }; }
@@ -221,7 +221,7 @@ function drawChart(el, spec) {
         if (!(l.hgt >= w + 4 && l.w >= fs - 1)) return;
         const vb = { x1: l.x - fs / 2 - 1, x2: l.x + fs / 2 + 1, y1: l.top + 3, y2: l.top + 3 + w };
         if (hit(vb)) return; placed.push(vb);
-        svg += `<text class="${l.cls} dl-v${l.dark && l.pr !== 0 ? ' dl-w' : ''}${A ? ' fx-fade' : ''}" transform="translate(${(l.x + fs / 2 - 1.5).toFixed(1)} ${(l.top + 4).toFixed(1)}) rotate(-90)" text-anchor="end">${esc(l.t)}</text>`;
+        svg += `<text class="${l.cls} dl-v${l.dark && l.pr !== 0 && !/dl-p/.test(l.cls) ? ' dl-w' : ''}${A ? ' fx-fade' : ''}" transform="translate(${(l.x + fs / 2 - 1.5).toFixed(1)} ${(l.top + 4).toFixed(1)}) rotate(-90)" text-anchor="end">${esc(l.t)}</text>`;
         return;
       }
       let b = box(l.x, l.y, l.t), yy = l.y;
@@ -357,12 +357,14 @@ document.addEventListener('click', e => {
   if (t) { S.tab = t.dataset.tab; render(); t.scrollIntoView && 0; return; }
   const f = e.target.closest('[data-f]');
   if (f) { S.field = f.dataset.f; render(); return; }
+  const tg = e.target.closest('[data-tabgo]');
+  if (tg) { S.tab = tg.dataset.tabgo; render(); window.scrollTo({ top: $('nav.disc').offsetTop, behavior: 'smooth' }); return; }
   const g = e.target.closest('[data-goto]');
   if (g) { S.field = g.dataset.goto; render(); window.scrollTo({ top: $('nav.disc').offsetTop, behavior: 'smooth' }); return; }
   const b = e.target.closest('[data-seg] button');
   if (b) { S.sub[b.parentElement.dataset.seg] = b.dataset.v; const y = window.scrollY; render('soft'); window.scrollTo(0, y); }
 });
-window.addEventListener('hashchange', () => { readHash(); render(); });
+window.addEventListener('hashchange', () => { if (!DATA) return; readHash(); render(); });
 $('#themeBtn').addEventListener('click', e => {
   const flip = () => {
     const root = document.documentElement;
@@ -438,11 +440,136 @@ function ovEffPanels(K) {
 }
 const ovKeys = () => FIELDS.filter(k => ovF(k));
 const ovBars = (keys, key, unit, d) => hbars(keys.map(k => { const m = ovF(k).m, v = m[key]; return { label: `${dotHTML(k)} ${esc(FS(k))}`, bars: [{ v, color: FC(k), text: v == null ? 'нет данных' : `${key === 'oilDay' && m.oilDayText ? m.oilDayText : fmt(v, d)} ${unit}` }] }; }));
-const geoDepl = k => { const g = DATA.geo[k], t = g && g.totals && g.totals[0]; return !!(t && t.cumOil != null && t.recOil); };
-const ovRings = keys => rings(keys.map(k => { const g = DATA.geo[k], t = g && g.totals && g.totals[0];
-  if (geoDepl(k)) { const r = t.cumOil / t.recOil; return { r, color: FC(k), text: pct(r, 0), label: `${dotHTML(k)}${esc(FS(k))}`, sub: `${fmt(t.cumOil, 1)} из ${fmt(t.recOil, 0)} млн т${(t.cumDate || g.cumDate) ? ` на ${t.cumDate || g.cumDate}` : ''}` }; }
-  const m = ovF(k).m, r = m.cumOil / (m.cumOil + m.remOil); return { r, color: FC(k), text: pct(r, 0), label: `${dotHTML(k)}${esc(FS(k))}`, sub: `${fmt(m.cumOil, 1)} из ${fmt(m.cumOil + m.remOil, 0)} млн т` }; }));
+const ovRings = keys => rings(keys.map(k => { const m = ovF(k).m, r = m.cumOil / (m.cumOil + m.remOil); return { r, color: FC(k), text: pct(r, 0), label: `${dotHTML(k)}${esc(FS(k))}`, sub: `${fmt(m.cumOil, 1)} из ${fmt(m.cumOil + m.remOil, 0)} млн т` }; }));
 const ovNote = 'Нефть: у КПО — жидкие углеводороды (добыча) и конденсат (запасы); у НКОК остаточные извлекаемые — по категории С1; у Дунги — остаточные извлекаемые 20 млн т.';
+
+/* ============================================================
+   ПЛАН ДОБЫЧИ: факт 2025 → план 2026 → план 2027 (по месяцам) и БП 2027–2031
+   100% проекта и доля КМГ. 2025–2026 — из раздела «Добыча», 2027–2031 — из письма и БП.
+   ============================================================ */
+const PLN = () => DATA.plan || null;
+const plCats = () => ['2025', '2026'].concat(PLN().years);
+const plRateL = k => (PLN().rateLbl || {})[k] || pct(PLN().rate[k], 0);
+function plOil(k, y, kmg) {                                  // тыс. т
+  const P = PLN(), r = kmg ? P.rate[k] : 1, p = DATA.prod[k];
+  if (y === '2025') { const v = sum(p.mon.oil.fact.slice(0, 12).map(x => x || 0)); return v ? v * r : null; }
+  if (y === '2026') return sum(p.mon.oil.plan.slice(12).map(x => x || 0)) * r;
+  if (y === '2026f') return plFc26(k, 'oil') * r;
+  const v = (kmg ? P.oilKmg : P.oil)[k][y]; return v == null ? null : v;
+}
+const plFact26 = (k, kmg) => sum(DATA.prod[k].mon.oil.fact.slice(12).map(x => x || 0)) * (kmg ? PLN().rate[k] : 1);
+const plN26 = () => MONTHS26.filter(m => m <= LAST_COMMON()).length;
+/* прогноз 2026: факт по месяцам, где он есть, + план оставшихся месяцев */
+function plFc26(k, key) { const m = DATA.prod[k].mon[key]; if (!m) return null; return sum(m.plan.slice(12).map((pl, i) => m.fact[12 + i] != null ? m.fact[12 + i] : (pl || 0))); }
+const plFcNote = () => `прогноз 2026 = факт янв–${MN[plN26() - 1]} + план ${plN26() < 12 ? MN.slice(plN26()).join(', ') : ''}`.trim();
+const plLbl = y => y === '2025' ? '2025 · факт' : y === '2026' ? '2026 · план' : y === '2026f' ? '2026 · прогноз' : y === '2027' ? '2027 · план (сумма месяцев)' : `${y} · бизнес-план`;
+function plChart(keys, kmg) {
+  const cats = plCats();
+  return chartBox({
+    title: kmg ? 'Добыча нефти, доля КМГ' : 'Добыча нефти, 100%', cats, height: 290,
+    series: keys.map(k => ({ name: keys.length > 1 ? FS(k) : (kmg ? `Доля КМГ (${plRateL(k)})` : '100% проекта'), color: keys.length > 1 ? FC(k) : (kmg ? 'var(--c7)' : FC(k)), values: cats.map(y => { const v = plOil(k, y, kmg); return v == null ? null : v / 1000; }), unit: 'млн т', stack: 's' })),
+    lFmt: v => fmtF(v, Math.abs(v) < 1 ? 2 : 1), yFmt: v => fmt(v), xFmt: y => y === '2025' ? '2025 ф' : y === '2026' ? '2026 п' : y, tipTitle: plLbl,
+    tipExtra: i => { const y = cats[i]; return (keys.length > 1 ? tipRow('Итого', fmtF(sum(keys.map(k => plOil(k, y, kmg) || 0)) / 1000, 2) + ' млн т') : '') + (y === '2026' ? tipRow(`Факт янв–${MN[plN26() - 1]}`, fmtF(sum(keys.map(k => plFact26(k, kmg))) / 1000, 2) + ' млн т') : ''); }
+  });
+}
+function plTable(keys) {
+  const cats = plCats(), n = plN26();
+  const cols = [{ t: 'Месторождение' }, { t: '2025 факт', v: true }, { t: '2026 план', v: true }, { t: `2026 факт янв–${MN[n - 1]}`, v: true }, { t: '2026 прогноз', v: true }].concat(PLN().years.map(y => ({ t: y === '2027' ? '2027 план' : `${y} БП`, v: true }))).concat([{ t: 'Итого 2027–2031', v: true }]);
+  const rowOf = (k, kmg) => ({ cells: [`<button class="lnk" data-goto="${k}">${dotHTML(k)} ${esc(FS(k))}</button>${kmg ? ` <span class="txt" style="display:inline">(${esc(plRateL(k))})</span>` : ''}`, fmt(plOil(k, '2025', kmg), 0), fmt(plOil(k, '2026', kmg), 0), fmt(plFact26(k, kmg), 0), fmt(plOil(k, '2026f', kmg), 0)].concat(PLN().years.map(y => fmt(plOil(k, y, kmg), 0))).concat([`<b>${fmt(sum(PLN().years.map(y => plOil(k, y, kmg) || 0)), 0)}</b>`]) });
+  const tot = kmg => ({ cls: 'tot', cells: ['Итого'].concat(['2025', '2026'].map(y => fmt(sum(keys.map(k => plOil(k, y, kmg) || 0)), 0))).concat([fmt(sum(keys.map(k => plFact26(k, kmg))), 0), fmt(sum(keys.map(k => plOil(k, '2026f', kmg) || 0)), 0)]).concat(PLN().years.map(y => fmt(sum(keys.map(k => plOil(k, y, kmg) || 0)), 0))).concat([fmt(sum(keys.flatMap(k => PLN().years.map(y => plOil(k, y, kmg) || 0))), 0)]) });
+  const rows = [{ group: '100% проектов' }].concat(keys.map(k => rowOf(k, false))).concat(keys.length > 1 ? [tot(false)] : [])
+    .concat([{ group: 'На долю КМГ' }]).concat(keys.map(k => rowOf(k, true))).concat(keys.length > 1 ? [tot(true)] : []);
+  return table(cols, rows);
+}
+const plNote = () => `2025 — факт; 2026 — годовой план и прогноз (${plFcNote()}); 2027 — план из письма по КНП: по месяцам и итогом за год (сумма месяцев); 2028–2031 — бизнес-план. Доля КМГ в 2025–2026 — расчётно по долям участия (ТШО 20%, Кашаган 16,88%, КПО 10%, Дунга 60%); в 2027–2031 — как в источнике (по Кашагану в источнике эффективно ~16,55%).`;
+/* главный экран: текущая добыча и план до 2031 — отдельно 100% и доля КМГ */
+/* единый график: 2025–2026 по годам → 2027 по месяцам → 2028–2031 по годам (у месяцев своя шкала) */
+function planTimeline(keys, kmg) {
+  const P = PLN(), YA = ['2025', '2026', '2026f'], YB = P.years.slice(), key = 'oil' + (kmg ? 'Kmg' : '');
+  const W = 1180, H = 372, L = 44, R = 12, T = 34, Bt = 70, ih = H - T - Bt;
+  const ua = 1.3, gp = 0.9, units = (YA.length + YB.length) * ua + 12 + gp * 2, U = (W - L - R) / units;
+  const slots = []; let x = L;
+  const ann = y => ({ kind: 'y', y, w: U * ua, vals: keys.map(k => (plOil(k, y, kmg) || 0) / 1000) });
+  YA.forEach(y => { slots.push({ ...ann(y), x }); x += U * ua; });
+  const xm0 = x + U * gp * 0.5; x += U * gp;
+  MN.forEach((m, i) => { slots.push({ kind: 'm', i, x, w: U, vals: keys.map(k => P.mon[k][key][i] || 0) }); x += U; });
+  const xm1 = x + U * gp * 0.5; x += U * gp;
+  YB.forEach(y => { slots.push({ ...ann(y), x }); x += U * ua; });
+  const tot = s => sum(s.vals);
+  const nA = nice(0, Math.max(...slots.filter(s => s.kind === 'y').map(tot)) * 1.12, 4), nM = nice(0, Math.max(...slots.filter(s => s.kind === 'm').map(tot)) * 1.12, 4);
+  const yA = v => T + ih - v / nA.hi * ih, yM = v => T + ih - v / nM.hi * ih;
+  let g = `<rect x="${xm0}" y="${T - 22}" width="${xm1 - xm0}" height="${ih + 22}" rx="8" class="plt-band"/>`;
+  nA.t.forEach(v => { g += `<line class="gl" x1="${L}" x2="${xm0}" y1="${yA(v)}" y2="${yA(v)}"/><line class="gl" x1="${xm1}" x2="${W - R}" y1="${yA(v)}" y2="${yA(v)}"/><text x="${L - 6}" y="${yA(v) + 4}" text-anchor="end">${fmt(v)}</text>`; });
+  nM.t.forEach(v => { g += `<line class="gl" x1="${xm0 + 34}" x2="${xm1 - 4}" y1="${yM(v)}" y2="${yM(v)}" style="opacity:.6"/><text x="${xm0 + 30}" y="${yM(v) + 4}" text-anchor="end">${fmt(v)}</text>`; });
+  g += `<text x="${L - 6}" y="${T - 14}" text-anchor="end" class="plt-u">млн т</text><text x="${xm0 + 30}" y="${T - 14}" text-anchor="end" class="plt-u">тыс. т</text>`;
+  slots.forEach((s, si) => {
+    const bw = s.kind === 'y' ? s.w * 0.62 : s.w * 0.7, bx = s.x + (s.w - bw) / 2, Y = s.kind === 'y' ? yA : yM;
+    if (s.kind === 'm') { s.x += 0; }
+    let acc = 0, bars = '';
+    s.vals.forEach((v, j) => { if (!v) return; const y1 = Y(acc + v), h = Y(acc) - y1; acc += v;
+      bars += `<rect x="${bx}" y="${y1}" width="${bw}" height="${Math.max(0.5, h)}" rx="${keys.length === 1 || j === keys.length - 1 ? 2 : 0}" style="fill:${keys.length > 1 ? FC(keys[j]) : kmg ? 'var(--c7)' : FC(keys[j])}${s.y === '2026' ? ';opacity:.82' : s.y === '2026f' ? ';opacity:.55' : s.y === '2027' ? ';opacity:.9' : ''}"/>`; });
+    const t = tot(s), lt = s.kind === 'y' ? fmtF(t, t < 1 ? 2 : 1) : fmt(t, t < 10 ? 1 : 0);
+    const lab = s.kind === 'y' ? `<tspan x="${s.x + s.w / 2}">${s.y.slice(0, 4)}</tspan><tspan x="${s.x + s.w / 2}" dy="13" class="plt-k">${{ '2025': 'факт', '2026': 'план', '2026f': 'прогноз', '2027': 'итог плана' }[s.y] || 'БП'}</tspan>` : MN[s.i];
+    const head = s.kind === 'y' ? plLbl(s.y) : `${MNF[s.i]} 2027 · план`, u = s.kind === 'y' ? 'млн т' : 'тыс. т';
+    const tip = `<b>${esc(head)}${kmg ? ' · доля КМГ' : ''}</b>` + (keys.length > 1 ? keys.map((k, j) => tipRow(`<i class="sw" style="background:${FC(k)}"></i>${esc(FS(k))}`, (s.kind === 'y' ? fmtF(s.vals[j], 2) : fmt(s.vals[j], 0)) + ' ' + u)).join('') : '') + tipRow('Итого', (s.kind === 'y' ? fmtF(t, 2) : fmt(t, 0)) + ' ' + u) + (s.y === '2026' || s.y === '2026f' ? tipRow(`Факт янв–${MN[plN26() - 1]}`, fmtF(sum(keys.map(k => plFact26(k, kmg))) / 1000, 2) + ' млн т') : '') + (s.y === '2026f' ? tipRow('К плану 2026', pct(sum(keys.map(k => plOil(k, '2026f', kmg) || 0)) / sum(keys.map(k => plOil(k, '2026', kmg) || 0)), 1)) : '');
+    g += `<g class="plt-s" data-tip="${esc(tip)}" style="--d:${si * 35}ms"><rect class="plt-hit" x="${s.x}" y="${T - 22}" width="${s.w}" height="${ih + 22 + 20}"/>${bars}<text class="dl dl-tot plt-t" x="${s.x + s.w / 2}" y="${Y(t) - 5}" text-anchor="middle">${lt}</text><text x="${s.x + s.w / 2}" y="${T + ih + 16}" text-anchor="middle"${s.kind === 'y' ? ' class="plt-yl"' : ''}>${lab}</text></g>`;
+  });
+  g += `<line class="base" x1="${L}" x2="${W - R}" y1="${T + ih}" y2="${T + ih}"/>`;
+  const cap = (a, b, t) => `<text class="plt-cap" x="${(a + b) / 2}" y="${H - 10}" text-anchor="middle">${t}</text><line class="plt-br" x1="${a + 4}" x2="${b - 4}" y1="${H - 26}" y2="${H - 26}"/>`;
+  g += cap(L, xm0, 'Факт · план · прогноз 2026') + cap(xm0, xm1, '2027 · план по месяцам, тыс. т') + cap(xm1, W - R, 'План 2027 и бизнес-план, млн т');
+  const leg = keys.length > 1 ? `<div class="legend">${keys.map(k => `<span><span class="dot" style="background:${FC(k)}"></span>${esc(FS(k))}</span>`).join('')}</div>` : '';
+  return `${leg}<div class="plt"><svg viewBox="0 0 ${W} ${H}" class="plt-svg" role="img" aria-label="План добычи нефти до 2031 года">${g}</svg><div class="tip"></div></div>`;
+}
+function planMainPanel(keys) {
+  const kmg = sub('plMode', '100') === 'kmg';
+  const sw = seg('plMode', [{ v: '100', t: '100% проектов' }, { v: 'kmg', t: 'Доля КМГ' }], kmg ? 'kmg' : '100');
+  return panel(`Добыча нефти: текущая и план до 2031 года · ${kmg ? 'доля КМГ' : '100% проектов'}`, '', planTimeline(keys, kmg), plNote(), sw);
+}
+function planMain(keys) {
+  if (!PLN()) return '';
+  return `<h3 class="sub-h" data-nav="План добычи до 2031">Добыча нефти: текущая и план до 2031 года</h3>${planMainPanel(keys)}<details class="pl-det"><summary>Таблица: факт, план, прогноз 2026 и план до 2031 года (100% и доля КМГ), тыс. т</summary>${plTable(keys)}</details>`;
+}
+/* план 2027 по месяцам */
+function plMon(keys, prod, kmg) {
+  const M = Array.from({ length: 12 }, (_, i) => `2027-${String(i + 1).padStart(2, '0')}`), u = prod === 'oil' ? 'тыс. т' : 'млн м³';
+  const key = prod + (kmg ? 'Kmg' : '');
+  return chartBox({ title: 'План 2027', cats: M, series: keys.map(k => ({ name: FS(k), color: FC(k), values: PLN().mon[k][key], unit: u, stack: 's' })),
+    xFmt: c => MN[+c.slice(5) - 1], tipTitle: c => mLong(c), labels: keys.length === 1,
+    tipExtra: i => keys.length > 1 ? tipRow('Итого', fmt(sum(keys.map(k => PLN().mon[k][key][i] || 0))) + ' ' + u) : '' });
+}
+function plMonTable(keys, prod) {
+  const u = prod === 'oil' ? 'тыс. т' : 'млн м³';
+  const cols = [{ t: 'Месторождение' }].concat(MN.map(m => ({ t: m, v: true }))).concat([{ t: 'Итого 2027', v: true }]);
+  const row = (k, kmg) => { const a = PLN().mon[k][prod + (kmg ? 'Kmg' : '')]; return { cells: [kmg ? `<span class="grp-ind">доля КМГ ${esc(plRateL(k))}</span>` : `${dotHTML(k)} <b>${esc(FS(k))}</b>`].concat(a.map(v => fmt(v, 0))).concat([`<b>${fmt(sum(a), 0)}</b>`]) }; };
+  const rows = keys.flatMap(k => [row(k, false), row(k, true)]);
+  if (keys.length > 1) [false, true].forEach(kmg => { const key = prod + (kmg ? 'Kmg' : ''); rows.push({ cls: 'tot', cells: [kmg ? 'Итого на долю КМГ' : 'Итого 100%'].concat(MN.map((_, i) => fmt(sum(keys.map(k => PLN().mon[k][key][i] || 0)), 0))).concat([fmt(sum(keys.flatMap(k => PLN().mon[k][key])), 0)]) }); });
+  return `<p class="note" style="margin:0 0 8px">${u}</p>` + table(cols, rows);
+}
+/* полный блок во вкладке «Добыча» */
+function planProd(keys) {
+  if (!PLN()) return '';
+  const one = keys.length === 1, k0 = keys[0];
+  const t27 = kmg => sum(keys.map(k => plOil(k, '2027', kmg) || 0)), t26 = kmg => sum(keys.map(k => plOil(k, '2026', kmg) || 0));
+  const bp = kmg => sum(keys.flatMap(k => PLN().years.map(y => plOil(k, y, kmg) || 0)));
+  const peak = (() => { const v = PLN().years.map(y => sum(keys.map(k => plOil(k, y, false) || 0))); const i = v.indexOf(Math.max(...v)); return { y: PLN().years[i], v: v[i] }; })();
+  let h = `<h3 class="sub-h" data-nav="План 2027–2031">План добычи 2027–2031${one ? ` · ${esc(FS(k0))}` : ''}</h3>`;
+  h += kpis([
+    { l: 'План добычи нефти 2027, 100%', v: fmt(t27(false) / 1000, 2), u: 'млн т', s: `к плану 2026: ${t27(false) - t26(false) >= 0 ? '+' : ''}${fmt((t27(false) - t26(false)) / 1000, 2)} млн т (${pct(t27(false) / t26(false) - 1, 1)})` },
+    { l: 'План добычи нефти 2027, доля КМГ', v: fmt(t27(true) / 1000, 2), u: 'млн т', s: one ? `доля ${plRateL(k0)}` : `${pct(t27(true) / t27(false), 1)} от 100%` },
+    { l: 'Бизнес-план 2027–2031, 100%', v: fmt(bp(false) / 1000, 1), u: 'млн т', s: `доля КМГ — ${fmt(bp(true) / 1000, 1)} млн т` },
+    { l: 'Пик добычи по БП', v: peak.y, s: `${fmt(peak.v / 1000, 2)} млн т, 100%` }]);
+  h += panel('100% проектов', '', planTimeline(keys, false)) + `<div style="margin-top:16px">${panel('На долю КМГ', '', planTimeline(keys, true))}</div><p class="note">${plNote()}</p>`;
+  h += `<div style="margin-top:16px">${plTable(keys)}</div><p class="note">тыс. т</p>`;
+  // помесячный план 2027
+  const prod = sub('pl27P' + (one ? k0 : ''), 'oil') === 'gas' ? 'gas' : 'oil', u = prod === 'oil' ? 'тыс. т' : 'млн м³';
+  const sw = seg('pl27P' + (one ? k0 : ''), [{ v: 'oil', t: 'Нефть' }, { v: 'gas', t: 'Газ' }], prod);
+  h += `<div class="sub-h-row"><h3 class="sub-h" data-nav="План 2027 по месяцам">План на 2027 год по месяцам</h3>${sw}</div>`;
+  h += `<div class="grid2">${panel(`${prod === 'oil' ? 'Нефть' : 'Газ'}, 100%`, u, plMon(keys, prod, false), one ? '' : 'Наведите на месяц, чтобы увидеть итог по всем КНП.')}${panel(`${prod === 'oil' ? 'Нефть' : 'Газ'}, доля КМГ`, u, plMon(keys, prod, true))}</div>`;
+  h += `<div style="margin-top:16px">${plMonTable(keys, prod)}</div>`;
+  const G = PLN().gas, gy = PLN().years.filter(y => keys.some(k => G[k] && G[k][y] != null && y !== '2027'));
+  if (prod === 'gas' && gy.length) h += `<p class="note">Газ по годам в бизнес-плане есть только по ${keys.filter(k => PLN().years.some(y => y !== '2027' && G[k][y] != null)).map(FS).join(', ')}: ${gy.map(y => `${y} — ${keys.filter(k => G[k][y] != null).map(k => fmt(G[k][y], 0)).join(' / ')} млн м³`).join('; ')}.</p>`;
+  return h;
+}
 
 RENDER.ov = {
   all() {
@@ -454,11 +581,13 @@ RENDER.ov = {
       { l: 'Накопленная добыча нефти и ЖУ', v: fmt(sum(M.map(m => m.cumOil)), 0), u: 'млн т', s: (() => { const ds = [...new Set(K.map(k => ovF(k).cumAsof).filter(Boolean))]; return ds.length ? ds.map(d => `${K.filter(k => ovF(k).cumAsof === d).map(FS).join(', ')} — на ${d}`).join('; ') : 'за всё время работы'; })() },
       { l: 'Инвестиции', v: fmt(sum(M.map(m => m.invest)), 1), u: 'млрд $', s: K.filter(k => ovF(k).m.invest != null).map(FS).join(', ') },
       { l: 'Выплаты в бюджет РК', v: fmt(sum(M.map(m => m.rk)), 1), u: 'млрд $', s: 'нарастающим итогом с начала контрактов' }]);
+    html += planMain(K);
+    html += `<h3 class="sub-h">Контракты, добыча и запасы</h3>`;
     html += panel('Сроки контрактов', '', ovTimeline(K), `Заливка — истекшая часть срока на ${esc(OV().asof)}; вертикальная линия — текущая дата.`);
     html += `<div class="grid2">${panel('Текущая добыча нефти / ЖУ', 'тыс. т/сут', ovBars(K, 'oilDay', 'тыс. т/сут'), `Текущая суточная добыча по паспортам проектов на ${esc(OV().asof)}.`)}
       ${panel('Накопленная добыча нефти / ЖУ', 'млн т', ovBars(K, 'cumOil', 'млн т'))}
       ${panel('Остаточные извлекаемые запасы нефти / конденсата', 'млн т', ovBars(K, 'remOil', 'млн т'), ovNote)}
-      ${panel('Отобрано от начальных извлекаемых запасов', '%', ovRings(K), `Накопленная добыча / (накопленная добыча + остаточные извлекаемые запасы).${K.filter(geoDepl).map(k => ` ${FS(k)} — по данным раздела «Геология»${(DATA.geo[k].totals[0].cumDate || DATA.geo[k].cumDate) ? ` на ${DATA.geo[k].totals[0].cumDate || DATA.geo[k].cumDate}` : ''} (накопленная добыча / начальные извлекаемые запасы).`).join('')}`)}</div>`;
+      ${panel('Отобрано от начальных извлекаемых запасов', '%', ovRings(K), 'Накопленная добыча / (накопленная добыча + остаточные извлекаемые запасы).')}</div>`;
     const fin = [['invest', 'Инвестиции', 'var(--c2)'], ['rk', 'Выплаты РК', 'var(--c1)'], ['kmg', 'КМГ (дивиденды / выплаты)', 'var(--c3)']];
     html += panel('Финансовые итоги с начала контрактов', 'млрд $', hbLegend(fin.map(([, n, c]) => ({ name: n, color: c }))) + hbars(K.map(k => ({ label: `${dotHTML(k)} ${esc(FS(k))}`, extra: esc(ovF(k).fin.period), bars: fin.map(([key, , c]) => { const v = ovF(k).m[key]; return { v, color: c, text: v == null ? 'нет данных' : `${fmt(v, v < 1 ? 3 : 1)} млрд $` }; }) }))),
       `С начала контрактов по ${esc(OV().asof)}. У ${FS('X')} вместо выплат акционерам — возмещаемые затраты акционерам (${fmt((ovF('X').fin.rows.find(r => /Возмещ/.test(r.l)) || {}).v, 1)} млрд $); у ${FS('X')} по КМГ — дивиденды, у остальных — выплаты КМГ.`);
@@ -478,8 +607,9 @@ RENDER.ov = {
       { l: 'Остаточные извлекаемые запасы', v: fmt(m.remOil), u: 'млн т', s: `отобрано ${pct(m.cumOil / (m.cumOil + m.remOil), 0)} от начальных извлекаемых` },
       { l: 'До окончания контракта', v: ovYears(ovLeft(k)), s: `${c.type}, ${c.from}–${c.to} гг.` }]);
     html += panel('Срок контракта', '', ovTimeline([k]));
+    html += planMain([k]);
     html += `<div class="grid2">${ovCard(k, true)}<div class="stack">
-      ${panel('Отобрано от начальных извлекаемых запасов', '%', ovRings([k]), (geoDepl(k) ? { [k]: `Выработанность начальных извлекаемых запасов нефти (${esc(DATA.geo[k].totals[0].cat)}): накопленная добыча / начальные извлекаемые запасы${(DATA.geo[k].totals[0].cumDate || DATA.geo[k].cumDate) ? `, на ${DATA.geo[k].totals[0].cumDate || DATA.geo[k].cumDate}` : ''} — по данным раздела «Геология».` } : { X: 'Остаточные извлекаемые запасы — по категории С1.', Z: 'Накопленная добыча — жидкие углеводороды, запасы — конденсат.', D: 'Остаточные извлекаемые запасы — 20 млн т.' })[k] || 'Накопленная добыча / (накопленная добыча + остаточные извлекаемые запасы).')}
+      ${panel('Отобрано от начальных извлекаемых запасов', '%', ovRings([k]), ({ X: 'Остаточные извлекаемые запасы — по категории С1.', Z: 'Накопленная добыча — жидкие углеводороды, запасы — конденсат.', D: 'Остаточные извлекаемые запасы — 20 млн т.' })[k] || 'Накопленная добыча / (накопленная добыча + остаточные извлекаемые запасы).')}
       ${panel(`Финансовые итоги ${f.fin.period}`, '', hbars(f.fin.rows.map(r => ({ label: esc(r.l), bars: [{ v: r.u === 'млн $' ? r.v / 1000 : r.v, color: r.sub || /КМГ/.test(r.l) ? 'var(--c3)' : FC(k), text: `${fmt(r.v, r.v < 10 ? 2 : 1)} ${r.u}` }] }))), f.fin.rows.some(r => r.n) ? f.fin.rows.filter(r => r.n).map(r => `${r.l} — ${r.n}.`).join(' ') : '')}
       ${f.eff ? panel('Показатели эффективности', '', ovList(ovEffList(f.eff))) : ''}
     </div></div>`;
@@ -514,8 +644,7 @@ const GEO_COLS = {
   geoOil: { t: 'Геол. запасы нефти, млн т', d: 1 }, recOil: { t: 'Извл. запасы нефти, млн т', d: 1 },
   geoGas: { t: 'Геол. запасы газа, млрд м³', d: 1 }, recGas: { t: 'Извл. запасы газа, млрд м³', d: 1 },
   kin0: { t: 'КИН нач.', d: 3 }, kin: { t: 'КИН тек.', d: 3 }, kik0: { t: 'КИК нач.', d: 3 }, kik: { t: 'КИК тек.', d: 3 },
-  curRec: { t: 'Тек. извл. запасы, млн т', d: 2 }, cum: { t: 'Накопл. добыча, млн т', d: 2 },
-  cumOil: { t: 'Накопл. добыча нефти, млн т', d: 1 }, cumGas: { t: 'Накопл. добыча газа, млрд м³', d: 1 }, depl: { t: 'Выработанность по нефти, %', d: 1 }
+  curRec: { t: 'Тек. извл. запасы, млн т', d: 2 }, cum: { t: 'Накопл. добыча, млн т', d: 2 }
 };
 function geoMain(k) {
   const g = DATA.geo[k];
@@ -607,8 +736,7 @@ RENDER.geo = {
     ];
     if (t.recGas != null) ks.push({ l: 'Извлекаемые запасы газа', v: fmt(t.recGas, 1), u: 'млрд м³', s: `геологические — ${fmt(t.geoGas, 1)} млрд м³` });
     if (t.kin0 != null) ks.push({ l: g.kinNote ? 'КИН утверждённый / текущий' : 'КИН начальный / текущий', v: `${fmtF(t.kin0, 3)} / ${fmtF(t.kin, 3)}`, s: t.kin0 ? `выработано ${pct(t.kin / t.kin0, 0)} от проектного КИН` : '' });
-    else if (k === 'Y') { const y = g.objects[0]; ks.push({ l: `КИН утв. / тек. (${esc(y.obj)})`, v: `${fmtF(y.kin0, 3)} / ${fmtF(y.kin, 3)}`, s: 'текущий КИН на 01.01.2026' }); }
-    if (t.cumOil != null) ks.push({ l: `Накопленная добыча нефти${(t.cumDate || g.cumDate) ? ` на ${esc(t.cumDate || g.cumDate)}` : ''}`, v: fmt(t.cumOil, 1), u: 'млн т', s: t.depl != null ? `выработанность извлекаемых запасов — ${fmtF(t.depl, 1)}%` : '' });
+    else if (k === 'Y') { const y = g.objects[0]; ks.push({ l: 'КИН утв. / тек. (участок Y)', v: `${fmtF(y.kin0, 3)} / ${fmtF(y.kin, 3)}`, s: 'текущий КИН на 01.01.2026' }); }
     const cu = t.cum != null ? cumOilThrough(k) : null;
     if (cu) ks.push({ l: `Накопленная добыча нефти на ${cumDateLabel(cu.ym)}`, v: fmt(cu.v / 1000, 2), u: 'млн т', s: `остаточные извлекаемые — ${fmt(t.recOil - cu.v / 1000, 2)} млн т` });
     else if (t.cum != null) ks.push({ l: 'Накопленная добыча нефти', v: fmt(t.cum, 2), u: 'млн т', s: `текущие извлекаемые — ${fmt(t.curRec, 2)} млн т` });
@@ -635,7 +763,7 @@ RENDER.geo = {
     // table
     const detail = g.detail || g.objects;
     const cols = g.cols.filter(c => detail.concat(g.totals).some(o => o[c] != null));
-    const tbl = table([{ t: g.objLabel }, { t: 'Категория' }].concat(cols.map(c => ({ t: /^cum(Oil|Gas)$/.test(c) && g.cumDate ? GEO_COLS[c].t.replace(',', ` на ${g.cumDate},`) : GEO_COLS[c].t, v: true }))),
+    const tbl = table([{ t: g.objLabel }, { t: 'Категория' }].concat(cols.map(c => ({ t: GEO_COLS[c].t, v: true }))),
       detail.map(o => ({ cells: [esc(o.obj), esc(o.cat)].concat(cols.map(c => o[c] == null ? null : fmtF(o[c], GEO_COLS[c].d))) }))
         .concat(g.totals.map(o => ({ cls: 'tot', cells: [esc(o.obj), esc(o.cat)].concat(cols.map(c => o[c] == null ? null : fmtF(o[c], GEO_COLS[c].d))) }))), { fit: true });
     const GI = g.info || {};
@@ -652,7 +780,7 @@ RENDER.geo = {
       `<h3 class="sub-h">Запасы по объектам</h3><div class="grid2">${panel('Запасы нефти по объектам', 'млн т', oilChart)}${gasChart}</div>` +
       `<h3 class="sub-h">Запасы по объектам и категориям</h3>${tbl}`;
     if (GI.devNotes && GI.notes && GI.notes.length) html += `<div class="panel geo-notes" style="margin-top:16px"><h4>Примечание</h4><ul>${GI.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>`;
-    if (g.kinNote) html += `<p class="note">${g.kinNote}.</p>`;
+    if (g.kinNote) html += `<p class="note">${g.kinNote}. Итог по ${FS('Y')} и участку «${KOR()}» сложен из двух участков с разными категориями (В+С1 и C₁+C₂).</p>`;
     // extras
     g.extras.filter(ex => ex.type !== 'wells').forEach(ex => {
       html += `<h3 class="sub-h">${ex.title}</h3>`;
@@ -727,6 +855,10 @@ function prodStats(k, key = 'oil', thru) {
   return { fYTD, pYTD, plan26, fact25, plan25, ratio: ratio(fYTD, pYTD), li, i26, months: li - i26 + 1 };
 }
 const ytdLabel = n => `янв–${MN[n - 1]} 2026`;
+RENDER.plan = {
+  all() { return `<section>${secHead('План добычи 2027–2031 · все КНП', 'План на 2027 год по месяцам и бизнес-план 2028–2031: на 100% проектов и на долю КМГ.')}${PLN() ? planProd(FIELDS) : '<div class="empty-note">Нет данных</div>'}</section>`; },
+  field(k) { return `<section>${secHead(`План добычи 2027–2031 · ${FN(k)}`, 'План на 2027 год по месяцам и бизнес-план 2028–2031: на 100% проекта и на долю КМГ.')}${PLN() ? planProd([k]) : '<div class="empty-note">Нет данных</div>'}</section>`; }
+};
 RENDER.prod = {
   field(k) {
     const p = DATA.prod[k];
@@ -734,7 +866,8 @@ RENDER.prod = {
     const key = keys.includes(sub('prodKey' + k)) ? sub('prodKey' + k) : 'oil';
     const s = p.mon[key];
     const st = prodStats(k, key);
-    const yearsAv = monYears(k, key);
+    const plKey = { oil: 'oil', agas: 'gas' }[key], has27 = !!(PLN() && plKey && PLN().mon[k][plKey]);
+    const yearsAv = (has27 ? ['2027'] : []).concat(monYears(k, key));
     const yr = yearsAv.includes(sub('prodYear', '2026')) ? sub('prodYear', '2026') : '2026';
     const ks = kpis([
       { l: `${s.name}: факт ${ytdLabel(st.months)}`, v: fmt(st.fYTD), u: s.unit, s: `план за период — ${fmt(st.pYTD)} ${s.unit}` },
@@ -753,18 +886,26 @@ RENDER.prod = {
     const hk = DATA.hist && DATA.hist[k] && DATA.hist[k][aKey === 'oil' ? 'oil' : 'agas'];
     const consistent = !!hk && Object.keys(AP).length > 0 && (() => { const y = DATA.hist[k].to.slice(0, 4), r = monYear(k, aKey === 'oil' ? 'oil' : 'agas', y); const f = sum(r.fact) / 1000; return A[y] && Math.abs(f - A[y]) / A[y] < 0.03; })();
     const planLine = consistent ? [{ name: 'План', color: 'var(--ink-2)', kind: 'line', dash: true, values: years.map(y => AP[y] ?? null).concat([ann26]), unit: aUnit, dots: false }] : [];
+    const BY = PLN() ? PLN().years.filter(y => (aKey === 'oil' ? PLN().oil[k][y] : (PLN().gas[k] || {})[y]) != null) : [];
+    const byv = y => aKey === 'oil' ? PLN().oil[k][y] / 1000 : PLN().gas[k][y] / 1000;
+    const pad = n => Array(n).fill(null);
+    const fc26 = plFc26(k, aKey === 'oil' ? 'oil' : 'agas'), FCC = fc26 != null ? ['2026п'] : [];
+    const n0 = years.length + 1 + FCC.length;
     const annChart = chartBox({
-      title: 'Добыча по годам', cats: years.concat(['2026']),
-      series: [{ name: 'Факт', color: FC(k), values: years.map(y => A[y]).concat([null]), unit: aUnit },
-      { name: 'План 2026', color: FC(k), hatch: true, values: years.map(() => null).concat([ann26]), unit: aUnit, stack: 'Факт' }].concat(planLine),
-      xFmt: (c, i) => c, height: 250
+      title: 'Добыча по годам', cats: years.concat(['2026']).concat(FCC).concat(BY),
+      series: [{ name: 'Факт', color: FC(k), values: years.map(y => A[y]).concat(pad(1 + FCC.length + BY.length)), unit: aUnit },
+      { name: 'План 2026', color: FC(k), hatch: true, values: years.map(() => null).concat([ann26]).concat(pad(FCC.length + BY.length)), unit: aUnit, stack: 'Факт' }]
+        .concat(FCC.length ? [{ name: 'Прогноз 2026', color: 'var(--c3)', values: pad(years.length + 1).concat([fc26 / 1000]).concat(pad(BY.length)), unit: aUnit, stack: 'Факт' }] : [])
+        .concat(BY.length ? [{ name: 'План 2027 и бизнес-план 2028–2031', color: 'var(--c7)', hatch: true, values: pad(n0).concat(BY.map(byv)), unit: aUnit, stack: 'Факт' }] : [])
+        .concat(planLine.map(l => ({ ...l, values: l.values.concat(pad(FCC.length + BY.length)) }))),
+      xFmt: (c, i) => c === '2026п' ? 'пр.' : c, height: 250, tipTitle: y => y === '2026' ? '2026 · план' : y === '2026п' ? `2026 · прогноз (${plFcNote()})` : y === '2027' ? '2027 · план' : +y > 2027 ? `${y} · бизнес-план` : `${y} · факт`
     });
     // monthly chart
-    const MY = monYear(k, key, yr);
+    const MY = yr === '2027' ? { months: Array.from({ length: 12 }, (_, i) => `2027-${String(i + 1).padStart(2, '0')}`), plan: PLN().mon[k][plKey], fact: Array(12).fill(null) } : monYear(k, key, yr);
     const MM = MY.months, plan = MY.plan, fact = MY.fact;
     const monChart = chartBox({
       title: 'План-факт по месяцам', cats: MM,
-      series: [{ name: 'План', color: FC(k), hatch: true, values: plan, unit: s.unit }, { name: 'Факт', color: FC(k), values: fact, unit: s.unit }],
+      series: [{ name: yr === '2027' ? 'План 2027' : 'План', color: FC(k), hatch: true, values: plan, unit: s.unit }].concat(yr === '2027' ? [] : [{ name: 'Факт', color: FC(k), values: fact, unit: s.unit }]),
       xFmt: c => MN[+c.slice(5) - 1], tipTitle: c => mLong(c),
       tipExtra: i => (fact[i] != null && plan[i]) ? `<div class="r"><span>Выполнение</span><span>${pct(fact[i] / plan[i])}</span></div>` : ''
     });
@@ -775,8 +916,8 @@ RENDER.prod = {
     });
     let html = secHead(`Добыча · ${FN(k)}`, `Помесячный план-факт ${yearsAv.length > 2 ? `${yearsAv[yearsAv.length - 1]}–2026` : '2025–2026'} и многолетняя динамика. Последний месяц с фактом — ${mLong(p.last)}.${k === 'X' ? ' Добыча — 100% месторождения (не на долю КМГ).' : ''}`,
       seg('prodKey' + k, keys.map(kk => ({ v: kk, t: p.mon[kk].name })), key, '')) + ks +
-      `<div class="grid2">${panel(`${s.name} по месяцам, ${yr}`, s.unit, monChart, '', (yearsAv.length > 2 ? ysel('prodYear', yearsAv, yr) : seg('prodYear', [{ v: '2025', t: '2025' }, { v: '2026', t: '2026' }], yr)))}
-       ${(aKey ? panel(aKey === 'oil' ? `${p.mon.oil.name} по годам` : 'Газ по годам', aUnit, annChart, '2026 — годовой план.') : '')}</div>
+      `<div class="grid2">${panel(`${s.name} по месяцам, ${yr}${yr === '2027' ? ' · план' : ''}`, s.unit, monChart, yr === '2027' ? `План на 2027 год из письма по КНП${k === 'X' ? ' (Кашаган — «СКП общая»)' : ''}, 100% ${k === 'X' ? 'месторождения' : 'проекта'}. Итого за год — ${fmt(sum(plan.map(v => v || 0)))} ${s.unit}.` : '', (yearsAv.length > 3 ? ysel('prodYear', yearsAv, yr) : seg('prodYear', yearsAv.slice().sort().map(y => ({ v: y, t: y })), yr)))}
+       ${(aKey ? panel(aKey === 'oil' ? `${p.mon.oil.name} по годам` : 'Газ по годам', aUnit, annChart, BY.length ? `2026 — годовой план и прогноз («пр.»: ${plFcNote()}), 2027 — план, ${BY.length > 1 ? '2028–' + BY[BY.length - 1] + ' — бизнес-план' : ''} (заштриховано).`.replace(', (', ' (') : '2026 — годовой план.') : '')}</div>
        ${EXTRA.prodField(k, key, st)}<h3 class="sub-h">${fam(key) === 'oil' ? `${p.mon.oil.name}: план-факт` : fam(key) === 'gas' ? 'Газ: план-факт по продуктам' : 'План-факт по продуктам'}, ${ytdLabel(st.months)}</h3>` +
       table([{ t: 'Продукт' }, { t: 'Ед. изм.' }, { t: 'План', v: true }, { t: 'Факт', v: true }, { t: 'Откл.', v: true }, { t: 'Выполнение', v: true }, { t: 'План 2026', v: true }, { t: 'Факт 2025', v: true }], rows);
     if (p.summary) html += `<h3 class="sub-h">${p.summary.title}</h3>` + table(p.summary.cols.map((c, i) => ({ t: c, v: i >= 2 && i <= 7 })),
@@ -801,10 +942,14 @@ RENDER.prod = {
     ]);
     const aKey = sub('prodAnnAll', 'oil');
     const allYears = [...new Set(FIELDS.flatMap(k => Object.keys(DATA.prod[k].annual[aKey])))].sort().filter(y => y >= (aKey === 'oil' ? '1998' : '2006'));
+    const PY = ['2026'].concat(PLN() ? PLN().years : []).filter(y => aKey === 'oil' || y === '2026' || FIELDS.some(k => (PLN().gas[k] || {})[y] != null));
+    const pv = (k, y) => { const gk = aKey === 'oil' ? 'oil' : 'agas'; if (y === '2026') return sum(DATA.prod[k].mon[gk].plan.slice(12).map(v => v || 0)) / 1000; const v = aKey === 'oil' ? PLN().oil[k][y] : (PLN().gas[k] || {})[y]; return v == null ? null : v / 1000; };
+    const cats = allYears.concat(PY.filter(y => !allYears.includes(y))), last = allYears[allYears.length - 1];
     const annChart = chartBox({
-      title: 'Добыча по годам', cats: allYears,
-      series: FIELDS.map(k => ({ name: FS(k), color: FC(k), kind: 'line', values: allYears.map(y => DATA.prod[k].annual[aKey][y] ?? null), unit: aKey === 'oil' ? 'млн т' : 'млрд м³', dots: false })),
-      height: 280
+      title: 'Добыча по годам', cats,
+      series: FIELDS.map(k => ({ name: FS(k), color: FC(k), kind: 'line', values: cats.map(y => y > last ? null : DATA.prod[k].annual[aKey][y] ?? null), unit: aKey === 'oil' ? 'млн т' : 'млрд м³', dots: false }))
+        .concat(PLN() ? FIELDS.map(k => ({ name: FS(k) + ' · план', noLegend: true, color: FC(k), kind: 'line', dash: true, values: cats.map(y => y === last ? DATA.prod[k].annual[aKey][y] ?? null : y > last ? pv(k, y) : null), unit: aKey === 'oil' ? 'млн т' : 'млрд м³', dots: false })) : []),
+      height: 280, tipTitle: y => y > last ? (y === '2026' || y === '2027' ? `${y} · план` : `${y} · бизнес-план`) : y
     });
     const M = DATA.prod.D.months.slice(12);
     const exec = chartBox({
@@ -815,7 +960,7 @@ RENDER.prod = {
     return `<section>${secHead('Добыча · все месторождения', 'Нефть: факт с начала 2026 года против плана, многолетняя динамика и выполнение плана по месяцам.')}${ks}<div class="ops">${cards}</div>
     ${prodDonuts()}
     <div class="grid2">${panel('Выполнение плана по нефти, 2026', 'факт / план, %', exec, lowPlanNote())}
-    ${panel('Добыча по годам', aKey === 'oil' ? 'млн т' : 'млрд м³', annChart, 'D: 2000–2025; X: 2016–2025; Y: 2006–2025; Z: нефть (стабильная) с 2012, газ с 1998.', seg('prodAnnAll', [{ v: 'oil', t: 'Нефть' }, { v: 'gas', t: 'Газ' }], aKey))}</div>
+    ${panel('Добыча по годам', aKey === 'oil' ? 'млн т' : 'млрд м³', annChart, `Сплошная линия — факт (D: 2000–2025; X: 2016–2025; Y: 2006–2025; Z: нефть (стабильная) с 2012, газ с 1998). Пунктир — план 2026–2027 и бизнес-план до 2031${aKey === 'gas' ? ' (газ по годам после 2027 — только Кашаган)' : ''}.`, seg('prodAnnAll', [{ v: 'oil', t: 'Нефть' }, { v: 'gas', t: 'Газ' }], aKey))}</div>
     ${EXTRA.prodAll()}${srcNote('листы «Добыча» каждой книги.')}</section>`;
   }
 };
@@ -878,6 +1023,7 @@ RENDER.mk = {
     let html = secHead(`Маркетинг · ${k === 'X' ? 'КМГ Кашаган Б.В.' : FN(k)}`, `Реализация продукции в 2026 году: план, факт по направлениям и цены. Последний месяц с фактом — ${MNF[st.li]} 2026.`, seg('mk' + k, names.map(x => ({ v: x, t: x })), pn, '')) +
       kpis(ks) + `<div class="grid2">${panel(`${pr.name}: реализация по месяцам`, pr.unit, volChart, multi ? 'План — суммарно по направлениям (заштриховано), факт — по направлениям.' : 'Заштриховано — план.')}${priceChart}</div>
       <h3 class="sub-h">${pr.name}: итоги ${ytdLabel(n)} по направлениям</h3>${dirTbl}`;
+    html += mkPlan27(k, pr);
     if (m.table) {
       const tli = Math.max(...m.table.map(r => lastIdx(r.fact)));
       const tn = tli + 1, per = n => `${n} мес. 2026`;
@@ -926,6 +1072,23 @@ RENDER.mk = {
       ${EXTRA.mkAll()}${srcNote('листы «маркетинг» каждой книги.')}</section>`;
   }
 };
+/* план реализации 2027 (по месяцам) и 2028–2031 (по годам) */
+function mkPlan27(k, pr) {
+  const P = pr.plan27; if (!P || !P.dirs.length) return '';
+  const M = Array.from({ length: 12 }, (_, i) => `2027-${String(i + 1).padStart(2, '0')}`), u = pr.unit, multi = P.dirs.length > 1;
+  const yrs = ['2027'].concat([...new Set(P.dirs.flatMap(d => Object.keys(d.y)))].sort());
+  const yv = (d, y) => y === '2027' ? sum(d.m.map(v => v || 0)) : (d.y[y] ?? null);
+  const plan26 = sum(pr.dirs.map(d => sum(d.plan.map(v => v || 0))));
+  const col = (j, d) => multi ? PAL[Math.max(0, pr.dirs.findIndex(x => x.name === d.name))] || PAL[j] : FC(k);
+  const mon = chartBox({ title: 'План реализации 2027', cats: M, labels: !multi, series: P.dirs.map((d, j) => ({ name: d.name, color: col(j, d), values: d.m, unit: u, stack: 's' })), xFmt: c => MN[+c.slice(5) - 1], tipTitle: c => mLong(c),
+    tipExtra: i => multi ? tipRow('Итого', fmt(sum(P.dirs.map(d => d.m[i] || 0))) + ' ' + u) : '' });
+  const cats = ['2026'].concat(yrs);
+  const ann = chartBox({ title: 'План реализации по годам', cats, series: [{ name: 'План 2026', color: 'var(--c8)', hatch: true, values: cats.map(y => y === '2026' ? plan26 : null), unit: u, stack: 's' }].concat(P.dirs.map((d, j) => ({ name: d.name, color: col(j, d), values: cats.map(y => y === '2026' ? null : yv(d, y)), unit: u, stack: 's' }))),
+    tipExtra: i => cats[i] !== '2026' && multi ? tipRow('Итого', fmt(sum(P.dirs.map(d => yv(d, cats[i]) || 0))) + ' ' + u) : '' });
+  const tbl = table([{ t: 'Направление' }].concat(yrs.map(y => ({ t: y === '2027' ? '2027 план' : `${y} БП`, v: true }))),
+    P.dirs.map(d => ({ cells: [esc(d.name)].concat(yrs.map(y => fmt(yv(d, y), 0))) })).concat(multi ? [{ cls: 'tot', cells: ['Итого'].concat(yrs.map(y => fmt(sum(P.dirs.map(d => yv(d, y) || 0)), 0))) }] : []));
+  return `<h3 class="sub-h" data-nav="План реализации 2027–2031">${esc(pr.name)}: план реализации 2027–2031</h3><div class="grid2">${panel(`План на 2027 год по месяцам`, u, mon, multi ? 'По направлениям реализации.' : '')}${panel('План по годам', u, ann, '2026 — текущий годовой план (заштриховано), 2027 — план по месяцам, 2028–2031 — бизнес-план.')}</div><div style="margin-top:16px">${tbl}</div><p class="note">${esc(u)}</p>`;
+}
 function lowPlanNote() {
   const L = FIELDS.map(k => { const s = DATA.prod[k].mon.oil, ap = avg(s.plan.slice(12)); const ms = MONTHS26.filter((m, i) => s.plan[12 + i] && s.plan[12 + i] <= ap * 0.3 && m <= DATA.prod[k].last); return ms.length ? `${FS(k)}: ${ms.map(m => MNF[+m.slice(5) - 1]).join(', ')}` : ''; }).filter(Boolean);
   return L.length ? `Месяцы с аномально низким планом (капремонт или перенос работ — ${L.join('; ')} 2026) не показаны: отношение факта к плану там не информативно.` : '';
@@ -1750,13 +1913,13 @@ function econOverview(r) {
   const col = (k, re) => { const S = DATA.econ[k].scheme; const i = S.cols.findIndex(c => re.test(c)); return i < 0 ? 0 : sum(S.rows.filter(x => inR(x.y)).map(x => x.v[i] || 0)); };
   const rep = FIELDS.map(k => { const C = DATA.econ[k].cash; const i = C.cols.findIndex(c => /Республики/.test(c)); return i < 0 ? 0 : sum(C.rows.filter(x => inR(x.y)).map(x => x.v[i] || 0)); });
   const cashCol = (k, re) => { const C = DATA.econ[k].cash; const i = C.cols.findIndex(c => re.test(c)); return i < 0 ? null : sum(C.rows.filter(x => inR(x.y)).map(x => x.v[i] || 0)); };
-  const kmg = FIELDS.map(k => cashCol(k, /на долю КМГ/) ?? col(k, /на долю KMG/));
+  const kmg = FIELDS.map(k => cashCol(k, /без НУиВ/) ?? cashCol(k, /на долю КМГ/) ?? col(k, /на долю KMG/));
   const dn = (vals, unit, center) => donut(FIELDS.map((k, i) => ({ label: FS(k), v: Math.max(0, vals[i]), color: FC(k), text: `${fm(vals[i])} ${unit}` })), { v: fm(sum(vals)), l: center });
   return `<div class="econ-donuts">
     ${panel('Добыча нефти', 'млн т', dn(oil, 'млн т', 'млн т'), `Сумма за ${r.from}–${r.to}; 2026 год — факт с начала года. По годам ряды начинаются: ${FIELDS.map(k => `${FS(k)} — с ${Object.keys(DATA.prod[k].annual.oil)[0]}`).join(', ')}.`)}
     ${panel('Добыча газа', 'млрд м³', dn(gas, 'млрд м³', 'млрд м³'), `Сумма за ${r.from}–${r.to}; 2026 год — факт с начала года.`)}
     ${panel('Выплаты Республике', 'млн $', dn(rep, 'млн $', 'млн $'))}
-    ${panel('ЧДП / дивиденды, доля КМГ', 'млн $', dn(kmg, 'млн $', 'млн $'), kmg.some(v => v < 0) ? 'Отрицательная сумма — проект в инвестиционной фазе за выбранный период; на диаграмме показана как 0.' : '')}
+    ${panel('ЧДП / дивиденды, доля КМГ', 'млн $', dn(kmg, 'млн $', 'млн $'), 'ТШО — дивиденды на долю КМГ без НУиВ (за вычетом налога у источника выплаты).' + (kmg.some(v => v < 0) ? ' Отрицательная сумма — проект в инвестиционной фазе за выбранный период; на диаграмме показана как 0.' : ''))}
   </div>`;
 }
 function liftChart() {
@@ -1876,6 +2039,8 @@ function schemeSVG(k, r) {
     partners = S.cols.filter(c => /^на /.test(c)).map(c => ({ c, v: V(new RegExp('^' + c.replace(/[()]/g, '\\$&') + '$')) }));
     const pw = 260;
     partners.forEach((p, i) => { N('p' + i, 40 + i * (pw + 30), R[4], pw, 58, p.c.replace(/^на (долю )?/, 'на долю '), p.v, 'pt'); E('div', 'p' + i, ratio(p.v, div), 'fan'); });
+    const ki = partners.findIndex(p => /KMG|КМГ/.test(p.c)), kn = V(/^КМГ без НУиВ$/);
+    if (ki >= 0 && kn != null) { N('kmgnet', 40 + ki * (pw + 30), R[4] + 96, pw, 50, 'КМГ без НУиВ (за вычетом налога)', kn, 'ct2'); E('p' + ki, 'kmgnet', ratio(kn, partners[ki].v)); }
   }
   const by = Object.fromEntries(nodes.map(n => [n.id, n]));
   const H = Math.max(...nodes.map(n => n.y + n.h)) + 14;
@@ -1959,7 +2124,9 @@ function flowModel(k, r) {
     N('state', 4, 'Государство', taxes, 'gov', 'Налоги и роялти: роялти + КПН');
     E('roy', 'state', roy); E('cit', 'state', cit);
     S.cols.filter(c => /^на /.test(c)).forEach((c, i) => { const v = V(new RegExp('^' + c.replace(/[()]/g, '\\$&') + '$')); N('p' + i, 4, c.replace(/^на (долю )?/, ''), v, 'part'); E('div', 'p' + i, v); });
-    stages = ['Доход', 'Распределение дохода', 'Прибыль и затраты', 'Денежный поток', 'Распределение'];
+    const kc = S.cols.filter(c => /^на /.test(c)).findIndex(c => /KMG|КМГ/.test(c)), kn = V(/^КМГ без НУиВ$/);
+    if (kc >= 0 && kn != null) { N('kmgnet', 5, 'КМГ без НУиВ', kn, 'flow', 'Дивиденды на долю КМГ за вычетом налога у источника выплаты'); E('p' + kc, 'kmgnet', kn); }
+    stages = ['Доход', 'Распределение дохода', 'Прибыль и затраты', 'Денежный поток', 'Распределение'].concat(kc >= 0 && kn != null ? ['После налога'] : []);
     kpi = [['Общий доход', inc, null, 'rev'], ['Всего расходы', cost, cost / inc, 'cost'], ['Прибыль до налогообложения', pbt, pbt / inc, 'flow'], ['Государство (налоги и роялти)', taxes, taxes / inc, 'gov'], ['Дивиденды партнёрам', div, div / inc, 'flow']];
   }
   const ids = new Set(nodes.map(n => n.id));
@@ -2070,24 +2237,37 @@ function capexOpex(k) {
   return `<div class="grid2">${panel(`Капитальные затраты ${FS(k)}, 2026`, 'млн $ в месяц', ch('capex', 'Capex', 'var(--c1)'))}${panel(`Эксплуатационные расходы ${FS(k)}, 2026`, 'млн $ в месяц', ch('opex', 'Opex', 'var(--c2)'))}</div>
 `;
 }
+/* CAPEX / OPEX по годам: план 2026 и план / БП 2027–2031 */
+function econBP(k) {
+  const B = DATA.econ[k].bp; if (!B) return '';
+  const ys = Object.keys(B).sort();
+  const ch = chartBox({ title: 'CAPEX и OPEX по годам', cats: ys, series: [{ name: 'CAPEX', color: 'var(--c1)', values: ys.map(y => B[y].capex), unit: 'млн $' }, { name: 'OPEX', color: 'var(--c2)', values: ys.map(y => B[y].opex), unit: 'млн $' }],
+    tipExtra: i => B[ys[i]].other != null ? tipRow('в т.ч. прочие инвест. проекты', fmtF(B[ys[i]].other, 1) + ' млн $') : '' });
+  const tbl = table([{ t: 'Статья' }].concat(ys.map(y => ({ t: y === '2026' ? '2026 план' : y === '2027' ? '2027 план' : `${y} БП`, v: true }))),
+    [['Капитальные затраты', 'capex'], ['Прочие инвест. проекты', 'other'], ['Поддержание текущего уровня производства', 'maint'], ['Эксплуатационные расходы', 'opex']].map(([l, key], i) => ({ cls: i === 0 || i === 3 ? 'grp-main' : 'grp-sub', cells: [i === 0 || i === 3 ? `<b>${l}</b>` : `<span class="grp-ind">${l}</span>`].concat(ys.map(y => B[y][key] == null ? null : fmtF(B[y][key], 1))) })));
+  return `<h3 class="sub-h" data-nav="CAPEX / OPEX 2027–2031">CAPEX и OPEX: план до 2031 года</h3>${panel('Капитальные и эксплуатационные затраты по годам', 'млн $', ch, '2026 — годовой план ГРПиБ, 2027 — план, 2028–2031 — бизнес-план. OPEX на 2031 год в источнике не указан.')}<div style="margin-top:16px">${tbl}</div><p class="note">млн $</p>`;
+}
 function grpTable(k) {
   const g = DATA.econ[k].grp, rows = g.rows;
   const fx = rows.some(r => r.fixed), d = r => /^\$/.test(r.unit) ? 2 : 1;
   const isMain = r => /^(Капитальные затраты|Эксплуатационные расходы|Операционные расходы)/.test(r.name);
+  const p27 = rows.some(r => r.plan27 != null);
   return `<h3 class="sub-h">Исполнение ГРПиБ, ${esc(g.period)} 2026</h3>` + table(
-    [{ t: 'Статья' }, { t: 'Ед.' }, { t: 'План 2026', v: true }, { t: `План ${g.period}`, v: true }, { t: `Факт ${g.period}`, v: true }, { t: 'Откл.', v: true }, { t: 'Исполнение', v: true }, { t: 'Комментарий' }],
+    [{ t: 'Статья' }, { t: 'Ед.' }, { t: 'План 2026', v: true }, { t: `План ${g.period}`, v: true }, { t: `Факт ${g.period}`, v: true }, { t: 'Откл.', v: true }, { t: 'Исполнение', v: true }].concat(p27 ? [{ t: 'План 2027', v: true }] : []).concat([{ t: 'Комментарий' }]),
     rows.map(r => ({ cls: isMain(r) ? 'grp-main' : 'grp-sub', cells: [isMain(r) ? `<b>${esc(r.name)}</b>` : `<span class="grp-ind">${esc(r.name)}</span>`, esc(r.unit), r.plan == null ? null : fmtF(r.plan, d(r)), r.ytdPlan == null ? null : fmtF(r.ytdPlan, d(r)), r.ytdFact == null ? null : fmtF(r.ytdFact, d(r)),
       r.ytdFact != null && r.ytdPlan != null ? `${r.ytdFact - r.ytdPlan >= 0 ? '+' : ''}${fmtF(r.ytdFact - r.ytdPlan, d(r))}` : null,
-      r.ytdPlan ? pill(r.ytdFact / r.ytdPlan, false) : null, r.note ? `<span class="txt econ-note">${esc(r.note)}</span>` : ''] })))
+      r.ytdPlan ? pill(r.ytdFact / r.ytdPlan, false) : null].concat(p27 ? [r.plan27 == null ? null : `<b>${fmtF(r.plan27, d(r))}</b>`] : []).concat([r.note ? `<span class="txt econ-note">${esc(r.note)}</span>` : '']) })), { fit: p27 })
     + `<p class="note">Для затрат «ниже плана» отмечено синим, «выше плана» — красным.${fx ? ' Часть значений приведена из тыс. $ к млн $.' : ''}</p>`;
 }
 /* ---------- денежные потоки ---------- */
 function cashView(k, r) {
   const C = DATA.econ[k].cash, rows = C.rows.filter(x => x.y >= r.from && x.y <= r.to), yrs = rows.map(x => String(x.y));
   const ii = [0, C.cols.findIndex(c => /Республики/.test(c))].filter((i, j, a) => i >= 0 && a.indexOf(i) === j);
-  const cs = []; ii.forEach((i, n) => { const c = C.cols[i];
-    cs.push({ name: c, color: n ? 'var(--c3)' : 'var(--c1)', values: rows.map(x => x.y <= 2025 ? x.v[i] : null), unit: 'млн $' });
-    cs.push({ name: `${c} (план/прогноз)`, color: n ? 'var(--c3)' : 'var(--c1)', hatch: true, values: rows.map(x => x.y > 2025 ? x.v[i] : null), unit: 'млн $' }); });
+  const kn = C.cols.findIndex(c => /без НУиВ/.test(c)), ser = ii.concat(kn >= 0 ? [kn] : []);
+  const colr = i => i === kn ? 'var(--c2)' : i === ii[1] ? 'var(--c3)' : 'var(--c1)';
+  const cs = []; ser.forEach(i => { const c = C.cols[i];
+    cs.push({ name: c, color: colr(i), values: rows.map(x => x.y <= 2025 ? x.v[i] : null), unit: 'млн $' });
+    cs.push({ name: `${c} (план/прогноз)`, color: colr(i), hatch: true, values: rows.map(x => x.y > 2025 ? x.v[i] : null), unit: 'млн $' }); });
   const main = chartBox({ title: 'Денежные потоки', cats: yrs, series: cs.filter(s => s.values.some(v => v != null)), xFmt: y => y, tipTitle: y => y + ' год' });
   const share = chartBox({ title: 'Доля Республики', height: 320, cats: yrs, series: [{ name: 'Доля Республики', color: 'var(--accent)', kind: 'line', width: 2.6, values: rows.map(x => x.share == null ? null : x.share * 100), unit: '%' }], xFmt: y => y, tipTitle: y => y + ' год' });
   const tot = ii.map(i => sum(rows.map(x => x.v[i] || 0)));
@@ -2095,7 +2275,8 @@ function cashView(k, r) {
   const bud = ['Национальный фонд', 'Республиканский бюджет', 'Местный бюджет'].map(c => ({ c, i: C.cols.indexOf(c) })).filter(x => x.i >= 0);
   const BL = { 'Национальный фонд': 'Нацфонд', 'Республиканский бюджет': 'Респ. бюджет', 'Местный бюджет': 'Местный бюджет' };
   const d2 = bud.length ? donut(bud.map((b, n) => ({ label: BL[b.c] || b.c, v: Math.max(0, sum(rows.map(x => x.v[b.i] || 0))), color: ['var(--c1)', 'var(--c2)', 'var(--c3)'][n], text: `${fm(sum(rows.map(x => x.v[b.i] || 0)))} млн $` })), { v: fm(sum(bud.map(b => sum(rows.map(x => x.v[b.i] || 0))))), l: 'млн $' }) : '';
-  return `${panel(`Денежные потоки ${k === 'Y' ? 'партнёров (дивиденды)' : 'Подрядчика'} и Республики`, 'млн $', main, 'Сплошная заливка — факт по 2025 год, штриховка — план и прогноз.')}
+  const knTot = kn >= 0 ? sum(rows.map(x => x.v[kn] || 0)) : null;
+  return `${panel(`Денежные потоки ${k === 'Y' ? 'партнёров (дивиденды)' : 'Подрядчика'} и Республики`, 'млн $', main, 'Сплошная заливка — факт по 2025 год, штриховка — план и прогноз.' + (kn >= 0 ? ` Дивиденды на долю КМГ без НУиВ — сумма, поступившая в КМГ за вычетом налога у источника выплаты; за выбранный период — ${fm(knTot)} млн $.` : ''))}
     <div style="margin-top:16px">${panel('Доля Республики в денежном потоке', '%', share)}</div>
     <div class="grid2" style="margin-top:16px">${panel('Итого за период', 'млн $', d1)}${panel('Поступления Республики по бюджетам', 'млн $', d2 || `<div class="empty-note">По ${esc(FS(k))} нет разбивки поступлений Республики по бюджетам (Нацфонд, республиканский и местный бюджеты).</div>`)}</div>`;
 }
@@ -2131,7 +2312,7 @@ RENDER.econ = {
       const tabsF = `<div class="fl-assets" role="tablist" aria-label="Проект">${FIELDS.map(f => `<button type="button" role="tab" aria-selected="${f === k}" class="${f === k ? 'on' : ''}" data-goto="${f}">${FS(f)}</button>`).join('')}</div>`;
       html += widePanel(panel(k === 'Y' ? `Распределение доходов ${FS(k)}` : `Схема раздела продукции ${FS(k)}`, `сумма за ${r.from}–${r.to} · данные на ${MNF[+LAST_COMMON().slice(5) - 1]} ${LAST_COMMON().slice(0, 4)}, млн $`, tabsF + schemeSVG(k, { from: r.from, to: r.to }), 'Проценты на стрелках — доля от вышестоящего показателя. Наведите на блок — подсветятся его связи, нажмите — откроется расшифровка. 2026 год — план / оценка.', r.html));
     } else if (view === 'capex') {
-      html += capexOpex(k) + grpTable(k);
+      html += capexOpex(k) + econBP(k) + grpTable(k);
     } else if (view === 'cash') {
       const ys = DATA.econ[k].cash.rows.map(x => String(x.y));
       const r = yrRange('cf' + k, ys, [ys[0], ys[ys.length - 1]]);
@@ -2147,7 +2328,7 @@ RENDER.econ = {
       rows.map(({ k, g, c, o, u }) => ({ cells: [`<button class="lnk" data-goto="${k}"><span class="dot" style="background:${FC(k)};margin-right:6px"></span>${FS(k)}</button>`, esc(g.period), c ? fmtF(c.ytdPlan, 1) : null, c ? fmtF(c.ytdFact, 1) : null, c && c.ytdPlan ? pill(c.ytdFact / c.ytdPlan, false) : null, o ? fmtF(o.ytdPlan, 1) : null, o ? fmtF(o.ytdFact, 1) : null, o && o.ytdPlan ? pill(o.ytdFact / o.ytdPlan, false) : null, u && u.ytdFact != null ? fmtF(u.ytdFact, 2) : null] })));
     const bars = (key, color, title) => chartBox({ title, cats: FIELDS.map(FS), series: [{ name: 'План с начала года', color: 'var(--c8)', hatch: true, values: rows.map(x => x[key] ? x[key].ytdPlan : null), unit: 'млн $' }, { name: 'Факт с начала года', color, values: rows.map(x => x[key] ? x[key].ytdFact : null), unit: 'млн $' }] });
     return `<section>${secHead('Финансово-экономические показатели', 'Выплаты Республике и доля КМГ за выбранный период; лифтинг затраты и исполнение бюджета 2026 года.', r.html)}
-      <div class="econ-donuts">${mainDonut(r, 2, 'млн $', 'Выплаты Республике', '')}${mainDonut(r, 3, 'млн $', 'ЧДП / дивиденды, доля КМГ', 'Отрицательная сумма (инвестиционная фаза) показана на диаграмме как 0.')}</div>
+      <div class="econ-donuts">${mainDonut(r, 2, 'млн $', 'Выплаты Республике', '')}${mainDonut(r, 3, 'млн $', 'ЧДП / дивиденды, доля КМГ', 'ТШО — дивиденды на долю КМГ без НУиВ (за вычетом налога у источника выплаты). Отрицательная сумма (инвестиционная фаза) показана на диаграмме как 0.')}</div>
       ${(() => { const f = fcfBlock(); return `<div class="grid2">${f.chart}${liftBars()}</div>${f.table}`; })()}
       <div class="grid2">${panel('Капитальные затраты с начала года', 'млн $', bars('c', 'var(--c1)', 'Capex'))}${panel('Эксплуатационные расходы с начала года', 'млн $', bars('o', 'var(--c2)', 'Opex'))}</div>
       ${panel('Исполнение ГРПиБ 2026', '', tbl, 'Периоды указаны в таблице.')}
@@ -2712,7 +2893,7 @@ async function exportPPTX(secs) {
       const rowsA = [
         ['Контракт', ...K.map(k => { const c = ovF(k).contract; return `${c.type}, ${c.from}–${c.to} гг.`; })],
         ['Накопленная добыча', ...K.map(k => ovF(k).cum.map((_, i) => L(ovF(k).cum, i)).join('\n'))],
-        ['Запасы', ...K.map(k => { const r = ovF(k).res; return `(${r.head || 'геологические / ост. извлекаемые'})\n` + r.rows.map(x => `${x.l}: ${ovNum(x.geo)} / ${x.rec == null ? '—' : ovNum(x.rec)} ${x.u}`).join('\n') + (r.extra ? `\n${r.extra.l}: ${ovNum(r.extra.v)} ${r.extra.u}` : ''); })],
+        ['Запасы (геол. / ост. извл.)', ...K.map(k => { const r = ovF(k).res; return r.rows.map(x => `${x.l}: ${ovNum(x.geo)} / ${x.rec == null ? '—' : ovNum(x.rec)} ${x.u}`).join('\n') + (r.extra ? `\n${r.extra.l}: ${ovNum(r.extra.v)} ${r.extra.u}` : ''); })],
         ['Текущая добыча', ...K.map(k => ovF(k).cur.map((_, i) => L(ovF(k).cur, i)).join('\n'))]];
       tbl(sl, ['Показатель', ...nm], rowsA, { colW: [2.33, 2.5, 2.5, 2.5, 2.5], fs: 10, left: true });
       const s2 = tSlide('Общие данные: объекты, экспорт, финансы', `данные на ${OV().asof}`);
@@ -2732,6 +2913,17 @@ async function exportPPTX(secs) {
       const s2 = tSlide('Добыча нефти по месяцам, 2026', 'факт, тыс. т');
       s2.addChart(pptx.ChartType.bar, FIELDS.map((k, i) => ({ name: short[i], labels: MN.slice(0, n), values: DATA.prod[k].mon.oil.fact.slice(12, 12 + n).map(v => v || 0) })),
         { x: 0.5, y: 1.4, w: 12.3, h: 5.4, barGrouping: 'clustered', chartColors: colors, showLegend: true, legendPos: 'b', legendFontFace: F, catAxisLabelFontFace: F, valAxisLabelFontFace: F, valAxisLabelFormatCode: '# ##0', dataLabelFontFace: F });
+      if (PLN()) {
+        const cats = plCats(), hd = ['Месторождение', '2025 факт', '2026 план'].concat(PLN().years.map(y => `${y} БП`));
+        [false, true].forEach(kmg => {
+          const s3 = tSlide(`План добычи нефти до 2031 года · ${kmg ? 'доля КМГ' : '100% проектов'}`, 'тыс. т; 2027 — план по письму, 2028–2031 — бизнес-план');
+          const rows = FIELDS.map((k, i) => [names[i] + (kmg ? ` (${plRateL(k)})` : '')].concat(cats.map(y => fmt(plOil(k, y, kmg), 0))));
+          rows.push(['Итого'].concat(cats.map(y => fmt(sum(FIELDS.map(k => plOil(k, y, kmg) || 0)), 0))));
+          tbl(s3, hd, rows, { boldLast: true, colW: [3.73].concat(cats.map(() => 8.6 / cats.length)), fs: 11 });
+          s3.addChart(pptx.ChartType.bar, FIELDS.map((k, i) => ({ name: short[i], labels: cats.map(y => y === '2025' ? '2025 ф' : y === '2026' ? '2026 п' : y), values: cats.map(y => Math.round((plOil(k, y, kmg) || 0))) })),
+            { x: 0.5, y: 4.1, w: 12.3, h: 2.8, barGrouping: 'stacked', chartColors: colors, showLegend: true, legendPos: 'r', legendFontFace: F, catAxisLabelFontFace: F, valAxisLabelFontFace: F, valAxisLabelFormatCode: '# ##0' });
+        });
+      }
     }
     if (t === 'geo') {
       const T = FIELDS.map(k => k === 'Y' ? DATA.geo.Y.objects[0] : DATA.geo[k].totals[0]);
@@ -2844,6 +3036,17 @@ function enhance(root) {
     };
     d.addEventListener('pointerover', e => { const t = e.target.closest('[data-dn-i]'); set(t ? t.dataset.dnI : null); });
     d.addEventListener('pointerleave', () => set(null));
+  });
+  $$('.plt', root).forEach(h => {
+    const tip = h.querySelector('.tip'), sv = h.querySelector('svg');
+    const move = e => { const c = e.target.closest('.plt-s'); $$('.plt-s.on', h).forEach(x => x.classList.remove('on'));
+      if (!c) { tip.style.opacity = 0; return; } c.classList.add('on');
+      tip.innerHTML = c.dataset.tip; tip.style.opacity = 1;
+      const hr = h.getBoundingClientRect(), cr = c.querySelector('.plt-hit').getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
+      let left = cr.right - hr.left + 8; if (left + tw > hr.width) left = cr.left - hr.left - tw - 8;
+      tip.style.transform = `translate(${clamp(left, 0, Math.max(0, hr.width - tw))}px,${clamp(e.clientY - hr.top - th / 2, 0, Math.max(0, hr.height - th))}px)`; };
+    sv.addEventListener('pointermove', move); sv.addEventListener('pointerdown', move);
+    sv.addEventListener('pointerleave', () => { tip.style.opacity = 0; $$('.plt-s.on', h).forEach(x => x.classList.remove('on')); });
   });
   $$('.hm', root).forEach(h => {
     const tip = h.querySelector('.tip');
