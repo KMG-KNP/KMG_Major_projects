@@ -1329,3 +1329,9 @@ textarea.rep-in{resize:vertical;min-height:96px}
 
 /* 13 вкладок в одну строку */
 @media (min-width:1321px){.tabs button{font-size:11px;padding-inline:3px}}
+
+/* таблица плана под спойлером */
+.pl-det{margin-top:12px;border:1px solid var(--rule);border-radius:10px;background:var(--surface);padding:10px 14px}
+.pl-det summary{cursor:pointer;font:700 13px var(--body);color:var(--accent)}
+.pl-det[open] summary{margin-bottom:10px}
+.plt-svg tspan.plt-k{font:500 10.5px var(--body);fill:var(--muted)}
