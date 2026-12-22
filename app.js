@@ -862,7 +862,8 @@ RENDER.prod = {
     const key = keys.includes(sub('prodKey' + k)) ? sub('prodKey' + k) : 'oil';
     const s = p.mon[key];
     const st = prodStats(k, key);
-    const yearsAv = monYears(k, key);
+    const plKey = { oil: 'oil', agas: 'gas' }[key], has27 = !!(PLN() && plKey && PLN().mon[k][plKey]);
+    const yearsAv = (has27 ? ['2027'] : []).concat(monYears(k, key));
     const yr = yearsAv.includes(sub('prodYear', '2026')) ? sub('prodYear', '2026') : '2026';
     const ks = kpis([
       { l: `${s.name}: факт ${ytdLabel(st.months)}`, v: fmt(st.fYTD), u: s.unit, s: `план за период — ${fmt(st.pYTD)} ${s.unit}` },
@@ -881,18 +882,23 @@ RENDER.prod = {
     const hk = DATA.hist && DATA.hist[k] && DATA.hist[k][aKey === 'oil' ? 'oil' : 'agas'];
     const consistent = !!hk && Object.keys(AP).length > 0 && (() => { const y = DATA.hist[k].to.slice(0, 4), r = monYear(k, aKey === 'oil' ? 'oil' : 'agas', y); const f = sum(r.fact) / 1000; return A[y] && Math.abs(f - A[y]) / A[y] < 0.03; })();
     const planLine = consistent ? [{ name: 'План', color: 'var(--ink-2)', kind: 'line', dash: true, values: years.map(y => AP[y] ?? null).concat([ann26]), unit: aUnit, dots: false }] : [];
+    const BY = PLN() ? PLN().years.filter(y => (aKey === 'oil' ? PLN().oil[k][y] : (PLN().gas[k] || {})[y]) != null) : [];
+    const byv = y => aKey === 'oil' ? PLN().oil[k][y] / 1000 : PLN().gas[k][y] / 1000;
+    const pad = n => Array(n).fill(null);
     const annChart = chartBox({
-      title: 'Добыча по годам', cats: years.concat(['2026']),
-      series: [{ name: 'Факт', color: FC(k), values: years.map(y => A[y]).concat([null]), unit: aUnit },
-      { name: 'План 2026', color: FC(k), hatch: true, values: years.map(() => null).concat([ann26]), unit: aUnit, stack: 'Факт' }].concat(planLine),
-      xFmt: (c, i) => c, height: 250
+      title: 'Добыча по годам', cats: years.concat(['2026']).concat(BY),
+      series: [{ name: 'Факт', color: FC(k), values: years.map(y => A[y]).concat([null]).concat(pad(BY.length)), unit: aUnit },
+      { name: 'План 2026', color: FC(k), hatch: true, values: years.map(() => null).concat([ann26]).concat(pad(BY.length)), unit: aUnit, stack: 'Факт' }]
+        .concat(BY.length ? [{ name: 'План 2027 и бизнес-план 2028–2031', color: 'var(--c7)', hatch: true, values: pad(years.length + 1).concat(BY.map(byv)), unit: aUnit, stack: 'Факт' }] : [])
+        .concat(planLine.map(l => ({ ...l, values: l.values.concat(pad(BY.length)) }))),
+      xFmt: (c, i) => c, height: 250, tipTitle: y => y === '2026' ? '2026 · план' : y === '2027' ? '2027 · план' : +y > 2027 ? `${y} · бизнес-план` : `${y} · факт`
     });
     // monthly chart
-    const MY = monYear(k, key, yr);
+    const MY = yr === '2027' ? { months: Array.from({ length: 12 }, (_, i) => `2027-${String(i + 1).padStart(2, '0')}`), plan: PLN().mon[k][plKey], fact: Array(12).fill(null) } : monYear(k, key, yr);
     const MM = MY.months, plan = MY.plan, fact = MY.fact;
     const monChart = chartBox({
       title: 'План-факт по месяцам', cats: MM,
-      series: [{ name: 'План', color: FC(k), hatch: true, values: plan, unit: s.unit }, { name: 'Факт', color: FC(k), values: fact, unit: s.unit }],
+      series: [{ name: yr === '2027' ? 'План 2027' : 'План', color: FC(k), hatch: true, values: plan, unit: s.unit }].concat(yr === '2027' ? [] : [{ name: 'Факт', color: FC(k), values: fact, unit: s.unit }]),
       xFmt: c => MN[+c.slice(5) - 1], tipTitle: c => mLong(c),
       tipExtra: i => (fact[i] != null && plan[i]) ? `<div class="r"><span>Выполнение</span><span>${pct(fact[i] / plan[i])}</span></div>` : ''
     });
@@ -903,8 +909,8 @@ RENDER.prod = {
     });
     let html = secHead(`Добыча · ${FN(k)}`, `Помесячный план-факт ${yearsAv.length > 2 ? `${yearsAv[yearsAv.length - 1]}–2026` : '2025–2026'} и многолетняя динамика. Последний месяц с фактом — ${mLong(p.last)}.${k === 'X' ? ' Добыча — 100% месторождения (не на долю КМГ).' : ''}`,
       seg('prodKey' + k, keys.map(kk => ({ v: kk, t: p.mon[kk].name })), key, '')) + ks +
-      `<div class="grid2">${panel(`${s.name} по месяцам, ${yr}`, s.unit, monChart, '', (yearsAv.length > 2 ? ysel('prodYear', yearsAv, yr) : seg('prodYear', [{ v: '2025', t: '2025' }, { v: '2026', t: '2026' }], yr)))}
-       ${(aKey ? panel(aKey === 'oil' ? `${p.mon.oil.name} по годам` : 'Газ по годам', aUnit, annChart, '2026 — годовой план.') : '')}</div>
+      `<div class="grid2">${panel(`${s.name} по месяцам, ${yr}${yr === '2027' ? ' · план' : ''}`, s.unit, monChart, yr === '2027' ? `План на 2027 год из письма по КНП${k === 'X' ? ' (Кашаган — «СКП общая»)' : ''}, 100% ${k === 'X' ? 'месторождения' : 'проекта'}. Итого за год — ${fmt(sum(plan.map(v => v || 0)))} ${s.unit}.` : '', (yearsAv.length > 3 ? ysel('prodYear', yearsAv, yr) : seg('prodYear', yearsAv.slice().sort().map(y => ({ v: y, t: y })), yr)))}
+       ${(aKey ? panel(aKey === 'oil' ? `${p.mon.oil.name} по годам` : 'Газ по годам', aUnit, annChart, BY.length ? `2026 — годовой план, 2027 — план, ${BY.length > 1 ? '2028–' + BY[BY.length - 1] + ' — бизнес-план' : ''} (заштриховано).`.replace(', (', ' (') : '2026 — годовой план.') : '')}</div>
        ${EXTRA.prodField(k, key, st)}<h3 class="sub-h">${fam(key) === 'oil' ? `${p.mon.oil.name}: план-факт` : fam(key) === 'gas' ? 'Газ: план-факт по продуктам' : 'План-факт по продуктам'}, ${ytdLabel(st.months)}</h3>` +
       table([{ t: 'Продукт' }, { t: 'Ед. изм.' }, { t: 'План', v: true }, { t: 'Факт', v: true }, { t: 'Откл.', v: true }, { t: 'Выполнение', v: true }, { t: 'План 2026', v: true }, { t: 'Факт 2025', v: true }], rows);
     if (p.summary) html += `<h3 class="sub-h">${p.summary.title}</h3>` + table(p.summary.cols.map((c, i) => ({ t: c, v: i >= 2 && i <= 7 })),
@@ -929,10 +935,14 @@ RENDER.prod = {
     ]);
     const aKey = sub('prodAnnAll', 'oil');
     const allYears = [...new Set(FIELDS.flatMap(k => Object.keys(DATA.prod[k].annual[aKey])))].sort().filter(y => y >= (aKey === 'oil' ? '1998' : '2006'));
+    const PY = ['2026'].concat(PLN() ? PLN().years : []).filter(y => aKey === 'oil' || y === '2026' || FIELDS.some(k => (PLN().gas[k] || {})[y] != null));
+    const pv = (k, y) => { const gk = aKey === 'oil' ? 'oil' : 'agas'; if (y === '2026') return sum(DATA.prod[k].mon[gk].plan.slice(12).map(v => v || 0)) / 1000; const v = aKey === 'oil' ? PLN().oil[k][y] : (PLN().gas[k] || {})[y]; return v == null ? null : v / 1000; };
+    const cats = allYears.concat(PY.filter(y => !allYears.includes(y))), last = allYears[allYears.length - 1];
     const annChart = chartBox({
-      title: 'Добыча по годам', cats: allYears,
-      series: FIELDS.map(k => ({ name: FS(k), color: FC(k), kind: 'line', values: allYears.map(y => DATA.prod[k].annual[aKey][y] ?? null), unit: aKey === 'oil' ? 'млн т' : 'млрд м³', dots: false })),
-      height: 280
+      title: 'Добыча по годам', cats,
+      series: FIELDS.map(k => ({ name: FS(k), color: FC(k), kind: 'line', values: cats.map(y => y > last ? null : DATA.prod[k].annual[aKey][y] ?? null), unit: aKey === 'oil' ? 'млн т' : 'млрд м³', dots: false }))
+        .concat(PLN() ? FIELDS.map(k => ({ name: FS(k) + ' · план', noLegend: true, color: FC(k), kind: 'line', dash: true, values: cats.map(y => y === last ? DATA.prod[k].annual[aKey][y] ?? null : y > last ? pv(k, y) : null), unit: aKey === 'oil' ? 'млн т' : 'млрд м³', dots: false })) : []),
+      height: 280, tipTitle: y => y > last ? (y === '2026' || y === '2027' ? `${y} · план` : `${y} · бизнес-план`) : y
     });
     const M = DATA.prod.D.months.slice(12);
     const exec = chartBox({
@@ -943,7 +953,7 @@ RENDER.prod = {
     return `<section>${secHead('Добыча · все месторождения', 'Нефть: факт с начала 2026 года против плана, многолетняя динамика и выполнение плана по месяцам.')}${ks}<div class="ops">${cards}</div>
     ${prodDonuts()}
     <div class="grid2">${panel('Выполнение плана по нефти, 2026', 'факт / план, %', exec, lowPlanNote())}
-    ${panel('Добыча по годам', aKey === 'oil' ? 'млн т' : 'млрд м³', annChart, 'D: 2000–2025; X: 2016–2025; Y: 2006–2025; Z: нефть (стабильная) с 2012, газ с 1998.', seg('prodAnnAll', [{ v: 'oil', t: 'Нефть' }, { v: 'gas', t: 'Газ' }], aKey))}</div>
+    ${panel('Добыча по годам', aKey === 'oil' ? 'млн т' : 'млрд м³', annChart, `Сплошная линия — факт (D: 2000–2025; X: 2016–2025; Y: 2006–2025; Z: нефть (стабильная) с 2012, газ с 1998). Пунктир — план 2026–2027 и бизнес-план до 2031${aKey === 'gas' ? ' (газ по годам после 2027 — только Кашаган)' : ''}.`, seg('prodAnnAll', [{ v: 'oil', t: 'Нефть' }, { v: 'gas', t: 'Газ' }], aKey))}</div>
     ${EXTRA.prodAll()}${srcNote('листы «Добыча» каждой книги.')}</section>`;
   }
 };
