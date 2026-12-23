@@ -440,7 +440,10 @@ function ovEffPanels(K) {
 }
 const ovKeys = () => FIELDS.filter(k => ovF(k));
 const ovBars = (keys, key, unit, d) => hbars(keys.map(k => { const m = ovF(k).m, v = m[key]; return { label: `${dotHTML(k)} ${esc(FS(k))}`, bars: [{ v, color: FC(k), text: v == null ? 'нет данных' : `${key === 'oilDay' && m.oilDayText ? m.oilDayText : fmt(v, d)} ${unit}` }] }; }));
-const ovRings = keys => rings(keys.map(k => { const m = ovF(k).m, r = m.cumOil / (m.cumOil + m.remOil); return { r, color: FC(k), text: pct(r, 0), label: `${dotHTML(k)}${esc(FS(k))}`, sub: `${fmt(m.cumOil, 1)} из ${fmt(m.cumOil + m.remOil, 0)} млн т` }; }));
+const geoDepl = k => { const g = DATA.geo[k], t = g && g.totals && g.totals[0]; return !!(t && t.cumOil != null && t.recOil); };
+const ovRings = keys => rings(keys.map(k => { const g = DATA.geo[k], t = g && g.totals && g.totals[0];
+  if (geoDepl(k)) { const r = t.cumOil / t.recOil; return { r, color: FC(k), text: pct(r, 0), label: `${dotHTML(k)}${esc(FS(k))}`, sub: `${fmt(t.cumOil, 1)} из ${fmt(t.recOil, 0)} млн т${(t.cumDate || g.cumDate) ? ` на ${t.cumDate || g.cumDate}` : ''}` }; }
+  const m = ovF(k).m, r = m.cumOil / (m.cumOil + m.remOil); return { r, color: FC(k), text: pct(r, 0), label: `${dotHTML(k)}${esc(FS(k))}`, sub: `${fmt(m.cumOil, 1)} из ${fmt(m.cumOil + m.remOil, 0)} млн т` }; }));
 const ovNote = 'Нефть: у КПО — жидкие углеводороды (добыча) и конденсат (запасы); у НКОК остаточные извлекаемые — по категории С1; у Дунги — остаточные извлекаемые 20 млн т.';
 
 /* ============================================================
@@ -587,7 +590,7 @@ RENDER.ov = {
     html += `<div class="grid2">${panel('Текущая добыча нефти / ЖУ', 'тыс. т/сут', ovBars(K, 'oilDay', 'тыс. т/сут'), `Текущая суточная добыча по паспортам проектов на ${esc(OV().asof)}.`)}
       ${panel('Накопленная добыча нефти / ЖУ', 'млн т', ovBars(K, 'cumOil', 'млн т'))}
       ${panel('Остаточные извлекаемые запасы нефти / конденсата', 'млн т', ovBars(K, 'remOil', 'млн т'), ovNote)}
-      ${panel('Отобрано от начальных извлекаемых запасов', '%', ovRings(K), 'Накопленная добыча / (накопленная добыча + остаточные извлекаемые запасы).')}</div>`;
+      ${panel('Отобрано от начальных извлекаемых запасов', '%', ovRings(K), `Накопленная добыча / (накопленная добыча + остаточные извлекаемые запасы).${K.filter(geoDepl).map(k => ` ${FS(k)} — по данным раздела «Геология»${(DATA.geo[k].totals[0].cumDate || DATA.geo[k].cumDate) ? ` на ${DATA.geo[k].totals[0].cumDate || DATA.geo[k].cumDate}` : ''} (накопленная добыча / начальные извлекаемые запасы).`).join('')}`)}</div>`;
     const fin = [['invest', 'Инвестиции', 'var(--c2)'], ['rk', 'Выплаты РК', 'var(--c1)'], ['kmg', 'КМГ (дивиденды / выплаты)', 'var(--c3)']];
     html += panel('Финансовые итоги с начала контрактов', 'млрд $', hbLegend(fin.map(([, n, c]) => ({ name: n, color: c }))) + hbars(K.map(k => ({ label: `${dotHTML(k)} ${esc(FS(k))}`, extra: esc(ovF(k).fin.period), bars: fin.map(([key, , c]) => { const v = ovF(k).m[key]; return { v, color: c, text: v == null ? 'нет данных' : `${fmt(v, v < 1 ? 3 : 1)} млрд $` }; }) }))),
       `С начала контрактов по ${esc(OV().asof)}. У ${FS('X')} вместо выплат акционерам — возмещаемые затраты акционерам (${fmt((ovF('X').fin.rows.find(r => /Возмещ/.test(r.l)) || {}).v, 1)} млрд $); у ${FS('X')} по КМГ — дивиденды, у остальных — выплаты КМГ.`);
@@ -609,7 +612,7 @@ RENDER.ov = {
     html += panel('Срок контракта', '', ovTimeline([k]));
     html += planMain([k]);
     html += `<div class="grid2">${ovCard(k, true)}<div class="stack">
-      ${panel('Отобрано от начальных извлекаемых запасов', '%', ovRings([k]), ({ X: 'Остаточные извлекаемые запасы — по категории С1.', Z: 'Накопленная добыча — жидкие углеводороды, запасы — конденсат.', D: 'Остаточные извлекаемые запасы — 20 млн т.' })[k] || 'Накопленная добыча / (накопленная добыча + остаточные извлекаемые запасы).')}
+      ${panel('Отобрано от начальных извлекаемых запасов', '%', ovRings([k]), (geoDepl(k) ? { [k]: `Выработанность начальных извлекаемых запасов нефти (${esc(DATA.geo[k].totals[0].cat)}): накопленная добыча / начальные извлекаемые запасы${(DATA.geo[k].totals[0].cumDate || DATA.geo[k].cumDate) ? `, на ${DATA.geo[k].totals[0].cumDate || DATA.geo[k].cumDate}` : ''} — по данным раздела «Геология».` } : { X: 'Остаточные извлекаемые запасы — по категории С1.', Z: 'Накопленная добыча — жидкие углеводороды, запасы — конденсат.', D: 'Остаточные извлекаемые запасы — 20 млн т.' })[k] || 'Накопленная добыча / (накопленная добыча + остаточные извлекаемые запасы).')}
       ${panel(`Финансовые итоги ${f.fin.period}`, '', hbars(f.fin.rows.map(r => ({ label: esc(r.l), bars: [{ v: r.u === 'млн $' ? r.v / 1000 : r.v, color: r.sub || /КМГ/.test(r.l) ? 'var(--c3)' : FC(k), text: `${fmt(r.v, r.v < 10 ? 2 : 1)} ${r.u}` }] }))), f.fin.rows.some(r => r.n) ? f.fin.rows.filter(r => r.n).map(r => `${r.l} — ${r.n}.`).join(' ') : '')}
       ${f.eff ? panel('Показатели эффективности', '', ovList(ovEffList(f.eff))) : ''}
     </div></div>`;
@@ -644,7 +647,8 @@ const GEO_COLS = {
   geoOil: { t: 'Геол. запасы нефти, млн т', d: 1 }, recOil: { t: 'Извл. запасы нефти, млн т', d: 1 },
   geoGas: { t: 'Геол. запасы газа, млрд м³', d: 1 }, recGas: { t: 'Извл. запасы газа, млрд м³', d: 1 },
   kin0: { t: 'КИН нач.', d: 3 }, kin: { t: 'КИН тек.', d: 3 }, kik0: { t: 'КИК нач.', d: 3 }, kik: { t: 'КИК тек.', d: 3 },
-  curRec: { t: 'Тек. извл. запасы, млн т', d: 2 }, cum: { t: 'Накопл. добыча, млн т', d: 2 }
+  curRec: { t: 'Тек. извл. запасы, млн т', d: 2 }, cum: { t: 'Накопл. добыча, млн т', d: 2 },
+  cumOil: { t: 'Накопл. добыча нефти, млн т', d: 1 }, cumGas: { t: 'Накопл. добыча газа, млрд м³', d: 1 }, depl: { t: 'Выработанность по нефти, %', d: 1 }
 };
 function geoMain(k) {
   const g = DATA.geo[k];
@@ -736,7 +740,8 @@ RENDER.geo = {
     ];
     if (t.recGas != null) ks.push({ l: 'Извлекаемые запасы газа', v: fmt(t.recGas, 1), u: 'млрд м³', s: `геологические — ${fmt(t.geoGas, 1)} млрд м³` });
     if (t.kin0 != null) ks.push({ l: g.kinNote ? 'КИН утверждённый / текущий' : 'КИН начальный / текущий', v: `${fmtF(t.kin0, 3)} / ${fmtF(t.kin, 3)}`, s: t.kin0 ? `выработано ${pct(t.kin / t.kin0, 0)} от проектного КИН` : '' });
-    else if (k === 'Y') { const y = g.objects[0]; ks.push({ l: 'КИН утв. / тек. (участок Y)', v: `${fmtF(y.kin0, 3)} / ${fmtF(y.kin, 3)}`, s: 'текущий КИН на 01.01.2026' }); }
+    else if (k === 'Y') { const y = g.objects[0]; ks.push({ l: `КИН утв. / тек. (${esc(y.obj)})`, v: `${fmtF(y.kin0, 3)} / ${fmtF(y.kin, 3)}`, s: 'текущий КИН на 01.01.2026' }); }
+    if (t.cumOil != null) ks.push({ l: `Накопленная добыча нефти${(t.cumDate || g.cumDate) ? ` на ${esc(t.cumDate || g.cumDate)}` : ''}`, v: fmt(t.cumOil, 1), u: 'млн т', s: t.depl != null ? `выработанность извлекаемых запасов — ${fmtF(t.depl, 1)}%` : '' });
     const cu = t.cum != null ? cumOilThrough(k) : null;
     if (cu) ks.push({ l: `Накопленная добыча нефти на ${cumDateLabel(cu.ym)}`, v: fmt(cu.v / 1000, 2), u: 'млн т', s: `остаточные извлекаемые — ${fmt(t.recOil - cu.v / 1000, 2)} млн т` });
     else if (t.cum != null) ks.push({ l: 'Накопленная добыча нефти', v: fmt(t.cum, 2), u: 'млн т', s: `текущие извлекаемые — ${fmt(t.curRec, 2)} млн т` });
@@ -763,7 +768,7 @@ RENDER.geo = {
     // table
     const detail = g.detail || g.objects;
     const cols = g.cols.filter(c => detail.concat(g.totals).some(o => o[c] != null));
-    const tbl = table([{ t: g.objLabel }, { t: 'Категория' }].concat(cols.map(c => ({ t: GEO_COLS[c].t, v: true }))),
+    const tbl = table([{ t: g.objLabel }, { t: 'Категория' }].concat(cols.map(c => ({ t: /^cum(Oil|Gas)$/.test(c) && g.cumDate ? GEO_COLS[c].t.replace(',', ` на ${g.cumDate},`) : GEO_COLS[c].t, v: true }))),
       detail.map(o => ({ cells: [esc(o.obj), esc(o.cat)].concat(cols.map(c => o[c] == null ? null : fmtF(o[c], GEO_COLS[c].d))) }))
         .concat(g.totals.map(o => ({ cls: 'tot', cells: [esc(o.obj), esc(o.cat)].concat(cols.map(c => o[c] == null ? null : fmtF(o[c], GEO_COLS[c].d))) }))), { fit: true });
     const GI = g.info || {};
@@ -780,7 +785,7 @@ RENDER.geo = {
       `<h3 class="sub-h">Запасы по объектам</h3><div class="grid2">${panel('Запасы нефти по объектам', 'млн т', oilChart)}${gasChart}</div>` +
       `<h3 class="sub-h">Запасы по объектам и категориям</h3>${tbl}`;
     if (GI.devNotes && GI.notes && GI.notes.length) html += `<div class="panel geo-notes" style="margin-top:16px"><h4>Примечание</h4><ul>${GI.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>`;
-    if (g.kinNote) html += `<p class="note">${g.kinNote}. Итог по ${FS('Y')} и участку «${KOR()}» сложен из двух участков с разными категориями (В+С1 и C₁+C₂).</p>`;
+    if (g.kinNote) html += `<p class="note">${g.kinNote}.</p>`;
     // extras
     g.extras.filter(ex => ex.type !== 'wells').forEach(ex => {
       html += `<h3 class="sub-h">${ex.title}</h3>`;
@@ -2893,7 +2898,7 @@ async function exportPPTX(secs) {
       const rowsA = [
         ['Контракт', ...K.map(k => { const c = ovF(k).contract; return `${c.type}, ${c.from}–${c.to} гг.`; })],
         ['Накопленная добыча', ...K.map(k => ovF(k).cum.map((_, i) => L(ovF(k).cum, i)).join('\n'))],
-        ['Запасы (геол. / ост. извл.)', ...K.map(k => { const r = ovF(k).res; return r.rows.map(x => `${x.l}: ${ovNum(x.geo)} / ${x.rec == null ? '—' : ovNum(x.rec)} ${x.u}`).join('\n') + (r.extra ? `\n${r.extra.l}: ${ovNum(r.extra.v)} ${r.extra.u}` : ''); })],
+        ['Запасы', ...K.map(k => { const r = ovF(k).res; return `(${r.head || 'геологические / ост. извлекаемые'})\n` + r.rows.map(x => `${x.l}: ${ovNum(x.geo)} / ${x.rec == null ? '—' : ovNum(x.rec)} ${x.u}`).join('\n') + (r.extra ? `\n${r.extra.l}: ${ovNum(r.extra.v)} ${r.extra.u}` : ''); })],
         ['Текущая добыча', ...K.map(k => ovF(k).cur.map((_, i) => L(ovF(k).cur, i)).join('\n'))]];
       tbl(sl, ['Показатель', ...nm], rowsA, { colW: [2.33, 2.5, 2.5, 2.5, 2.5], fs: 10, left: true });
       const s2 = tSlide('Общие данные: объекты, экспорт, финансы', `данные на ${OV().asof}`);
