@@ -932,7 +932,19 @@ RENDER.prod = {
         .concat(planLine.map(l => ({ ...l, values: l.values.concat(pad(FCC.length + BY.length)) })))
         .map(sr => ({ ...sr, values: sr.values.concat(pad(PX.length)) }))
         .concat(PRM ? [{ name: p.prm.name || 'ПРМ', color: '#F39B45', kind: 'line', dash: true, values: annCats.map(y => y === '2026п' ? null : PRM[y] ?? null), unit: aUnit }] : []);
-    const annChart = chartBox({
+    const LN = k === 'D';   // Дунга: годовой график линиями
+    const lnCats = years.concat(['2026']).concat(BY).concat(PX), iY = y => lnCats.indexOf(y), lnPad = () => pad(lnCats.length);
+    const lnSet = (pairs) => { const v = lnPad(); pairs.forEach(([y, x]) => { if (iY(y) >= 0 && x != null) v[iY(y)] = x; }); return v; };
+    const lnSeries = [{ name: 'Факт', color: FC(k), kind: 'line', values: lnSet(years.map(y => [y, A[y]])), unit: aUnit },
+      { name: 'План 2026', color: 'var(--ink-2)', kind: 'line', values: lnSet([['2026', ann26]]), unit: aUnit, dots: true }]
+      .concat(FCC.length ? [{ name: 'Прогноз 2026', color: 'var(--c3)', kind: 'line', dash: true, values: lnSet([[years[years.length - 1], A[years[years.length - 1]]], ['2026', fc26 / 1000]]), unit: aUnit }] : [])
+      .concat(BY.length ? [{ name: `Бизнес план ${BY[0]}-${BY[BY.length - 1]} гг.`, color: '#1F9D74', kind: 'line', values: lnSet(BY.map(y => [y, byv(y)])), unit: aUnit }] : [])
+      .concat(planLine.map(l => ({ ...l, values: lnSet(years.concat(['2026']).map((y, i) => [y, l.values[i]])) })))
+      .concat(PRM ? [{ name: p.prm.name || 'ПРМ', color: '#F39B45', kind: 'line', dash: true, values: lnCats.map(y => PRM[y] ?? null), unit: aUnit }] : []);
+    const annChart = LN ? chartBox({
+      title: 'Добыча по годам', cats: lnCats, series: lnSeries, height: 250,
+      tipTitle: y => y === '2026' ? `2026 · план и прогноз (${plFcNote(k)})` : BY.includes(y) ? `${y} · бизнес-план` : PX.includes(y) ? `${y} · ${p.prm.name || 'ПРМ'}` : `${y} · факт`
+    }) : chartBox({
       title: 'Добыча по годам', cats: annCats, series: annSeries,
       xFmt: (c, i) => c === '2026п' ? 'пр.' : c, height: 250, tipTitle: y => y === '2026' ? '2026 · план' : y === '2026п' ? `2026 · прогноз (${plFcNote(k)})` : y === '2027' ? '2027 · план' : PX.includes(y) ? `${y} · ${p.prm.name || 'ПРМ'}` : +y > 2027 ? `${y} · бизнес-план` : `${y} · факт`
     });
@@ -953,7 +965,7 @@ RENDER.prod = {
     let html = secHead(`Добыча · ${FN(k)}`, `Помесячный план-факт ${yearsAv.length > 2 ? `${yearsAv[yearsAv.length - 1]}–2026` : '2025–2026'} и многолетняя динамика. Последний месяц с фактом — ${mLong(p.last)}.${k === 'X' ? ' Добыча — 100% месторождения (не на долю КМГ).' : ''}`,
       seg('prodKey' + k, keys.map(kk => ({ v: kk, t: p.mon[kk].name })), key, '')) + ks +
       `<div class="grid2">${panel(`${s.name} по месяцам, ${yr}${yr === '2027' ? ' · план' : ''}`, s.unit, monChart, yr === '2027' ? `План на 2027 год из письма по КНП${k === 'X' ? ' (Кашаган — «СКП общая»)' : ''}, 100% ${k === 'X' ? 'месторождения' : 'проекта'}. Итого за год — ${fmt(sum(plan.map(v => v || 0)))} ${s.unit}.` : '', (yearsAv.length > 3 ? ysel('prodYear', yearsAv, yr) : seg('prodYear', yearsAv.slice().sort().map(y => ({ v: y, t: y })), yr)))}
-       ${(aKey ? panel(aKey === 'oil' ? `${p.mon.oil.name} по годам` : 'Газ по годам', aUnit, annChart, BY.length ? `2026 — годовой план и прогноз («пр.»: ${plFcNote(k)}), 2027 — план, ${BY.length > 1 ? '2028–' + BY[BY.length - 1] + ' — бизнес-план' : ''} (заштриховано).`.replace(', (', ' (') + (PRM && p.prm.note ? ` Пунктир — ${p.prm.name || 'ПРМ'}. ${p.prm.note}` : '') : '2026 — годовой план.' + (PRM && p.prm.note ? ` Пунктир — ${p.prm.name || 'ПРМ'}. ${p.prm.note}` : '')) : '')}</div>
+       ${(aKey ? panel(aKey === 'oil' ? `${p.mon.oil.name} по годам` : 'Газ по годам', aUnit, annChart, LN ? `Сплошная линия — факт; 2026 — годовой план (точка) и прогноз (${plFcNote(k)})${BY.length ? `; ${BY[0]}–${BY[BY.length - 1]} — бизнес-план` : ''}.` + (PRM && p.prm.note ? ` Пунктир — ${p.prm.name || 'ПРМ'}. ${p.prm.note}` : '') : BY.length ? `2026 — годовой план и прогноз («пр.»: ${plFcNote(k)}), 2027 — план, ${BY.length > 1 ? '2028–' + BY[BY.length - 1] + ' — бизнес-план' : ''} (заштриховано).`.replace(', (', ' (') + (PRM && p.prm.note ? ` Пунктир — ${p.prm.name || 'ПРМ'}. ${p.prm.note}` : '') : '2026 — годовой план.' + (PRM && p.prm.note ? ` Пунктир — ${p.prm.name || 'ПРМ'}. ${p.prm.note}` : '')) : '')}</div>
        ${EXTRA.prodField(k, key, st)}<h3 class="sub-h">${fam(key) === 'oil' ? `${p.mon.oil.name}: план-факт` : fam(key) === 'gas' ? 'Газ: план-факт по продуктам' : 'План-факт по продуктам'}, ${ytdLabel(st.months)}</h3>` +
       table([{ t: 'Продукт' }, { t: 'Ед. изм.' }, { t: 'План', v: true }, { t: 'Факт', v: true }, { t: 'Откл.', v: true }, { t: 'Выполнение', v: true }, { t: 'План 2026', v: true }, { t: 'Факт 2025', v: true }], rows);
     if (p.summary) html += `<h3 class="sub-h">${p.summary.title}</h3>` + table(p.summary.cols.map((c, i) => ({ t: c, v: i >= 2 && i <= 7 })),
